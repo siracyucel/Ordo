@@ -10,7 +10,7 @@ from unittest.mock import patch
 from PIL import Image
 
 from ordo_core import rendering
-from ordo_core.common import read_json, write_json
+from ordo_core.common import Error, read_json, write_json
 
 FIXTURE = Path(__file__).with_name("fixtures") / "transcription.json"
 PAGE = "pg_9c1e4a7b20"
@@ -62,6 +62,33 @@ class RenderingTest(unittest.TestCase):
     def test_adjacent_inline_equations_keep_separate_delimiters(self):
         parts = [{"t": "math", "math": {"sym": symbol}} for symbol in ("x", "y")]
         self.assertEqual(rendering._parts(parts, "tr"), "$x$ $y$")
+
+    def test_proofreading_reuses_verified_block_and_rejects_changed_input(self):
+        block = {"id": "b01", "type": "equation", "math": {"sym": "x"}}
+        self.record([block], questions=[{"id": "q1", "status": "open", "text": "Which value?"}])
+        proposal = self.root / "reviewed.json"
+        write_json(
+            proposal,
+            [
+                {
+                    "page": PAGE,
+                    "block": "b01",
+                    "before": "$$\nx\n$$",
+                    "after": "$$\nx=1\n$$",
+                    "resolved_questions": ["q1"],
+                }
+            ],
+        )
+        rendering.render(self.root, self.course, proofreading=proposal)
+        self.assertFalse(self.render()["open_questions"])
+        self.assertIn("$$\nx=1\n$$", self.notes.read_text(encoding="utf-8"))
+
+        self.record([{**block, "math": {"sym": "y"}}])
+        with self.assertRaises(Error):
+            rendering.render(self.root, self.course, proofreading=proposal)
+        self.assertIn("$$\nx=1\n$$", self.notes.read_text(encoding="utf-8"))
+        self.assertTrue(self.render()["warnings"])
+        self.assertIn("$$\ny\n$$", self.notes.read_text(encoding="utf-8"))
 
     def test_derivative_primes_render_as_tex_primes(self):
         def row(*items):

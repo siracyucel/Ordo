@@ -40,6 +40,8 @@ def parser():
             cmd.add_argument("--pages", action="append", default=[])
         if name in ("ingest", "render"):
             cmd.add_argument("--ui-lang", choices=("tr", "en"))
+        if name == "render":
+            cmd.add_argument("--proofreading", type=Path, help="UTF-8 block corrections file")
         if name in ("rotate", "crop", "submit"):
             cmd.add_argument("--page", required=True)
         if name == "rotate":
@@ -189,7 +191,7 @@ def execute(args):
         elif cmd == "prepare":
             result = workflow.prepare(root, course, args)
         elif cmd == "render":
-            result = rendering.render(root, course, args.ui_lang)
+            result = rendering.render(root, course, args.ui_lang, proofreading=args.proofreading)
         elif cmd == "commit":
             workflow.manifest_for(root, args.run)
             result = records.commit(root, args.run)

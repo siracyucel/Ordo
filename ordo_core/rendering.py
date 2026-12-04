@@ -412,13 +412,16 @@ def _relative_url(path):
 class _MarkdownRenderer:
     """Build notes.md for a course and collect the summary that render returns."""
 
-    def __init__(self, root, course, lang):
+    def __init__(self, root, course, lang, proofreading=None):
+        """Initialize rendering for the course and its reviewed Markdown fragments."""
         self.root = root
         self.course = course
         self.lang = lang
         self.labels = LABELS[lang]
         # Verification result for each (path, digest): None when the source is intact.
         self.source_errors = {}
+        self.proofreading = proofreading or {}
+        self.applied_proofreading = set()
         self.summary = {
             "processed_pages": [],
             "unread_pages": [],
@@ -498,8 +501,24 @@ class _MarkdownRenderer:
         notes = [
             note for note in record.get("notes", []) if note.get("status", "active") != "superseded"
         ]
+        blocks = record.get("blocks", [])
+        rendered_blocks = {}
+        resolved_questions = set()
+        for block in blocks:
+            block_id = block["id"]
+            rendered = self.block(block, source, location)
+            correction_key = page_id, block_id
+            correction = self.proofreading.get(correction_key)
+            if correction and rendered == correction["before"] and reason is None:
+                rendered = correction["after"]
+                resolved_questions.update(correction.get("resolved_questions", []))
+                self.applied_proofreading.add(correction_key)
+            rendered_blocks[block_id] = rendered
+
         questions = [
-            question for question in record.get("questions", []) if question.get("status") == "open"
+            question
+            for question in record.get("questions", [])
+            if question.get("status") == "open" and question.get("id") not in resolved_questions
         ]
         findings = notes or any(question.get("by") == "academic_review" for question in questions)
         review = record.get("checks", {}).get("academic_review", "pending")
@@ -539,11 +558,11 @@ class _MarkdownRenderer:
         list_widths = []
         previous_list = False
         previous_details = False
-        for block in record.get("blocks", []):
+        for block in blocks:
             block_id = block["id"]
             block_notes = [_note(note, block, self.lang) for note in note_blocks.get(block_id, [])]
             details = block_notes + question_blocks.get(block_id, [])
-            rendered = self.block(block, source, location)
+            rendered = rendered_blocks[block_id]
             if block["type"] == "list_item" and block.get("placement") != "margin":
                 level = block.get("level", 1)
                 prefix, width = _list_marker(block.get("marker", "-"))
@@ -738,7 +757,35 @@ def _publish(root, original, data, lang, warnings):
     return "output/notes.new.md"
 
 
-def render(course_root, course, ui_lang=None):
+def _load_proofreading(path):
+    """Read one reviewed replacement per page and block, guarded by the original Markdown."""
+    data = read_json(path)
+    if not isinstance(data, list):
+        raise Error("proofreading", "Düzeltme listesi gerekli / expected a list of corrections")
+    corrections = {}
+    for index, entry in enumerate(data):
+        location = f"proofreading[{index}]"
+        keys = {"page", "block", "before", "after"}
+        if (
+            not isinstance(entry, dict)
+            or not keys <= entry.keys() <= keys | {"resolved_questions"}
+            or any(not isinstance(entry[key], str) for key in keys)
+            or any(not entry[key].strip() for key in keys - {"after"})
+        ):
+            raise Error(location, "Geçersiz düzeltme / invalid correction")
+        questions = entry.get("resolved_questions", [])
+        if not isinstance(questions, list) or any(
+            not isinstance(question, str) or not question for question in questions
+        ):
+            raise Error(location, "Geçersiz soru kimliği / invalid question ID")
+        target = entry["page"], entry["block"]
+        if target in corrections:
+            raise Error(location, "Yinelenen hedef / duplicate target")
+        corrections[target] = entry
+    return corrections
+
+
+def render(course_root, course, ui_lang=None, *, proofreading=None):
     """Render a course while the caller holds the course writer lock."""
     root = Path(course_root)
     lang = ui_lang or course.get("ui_lang", "en")
@@ -746,9 +793,26 @@ def render(course_root, course, ui_lang=None):
     notes = safe(root, "output/notes.md")
     original = _notes_digest(notes)
 
-    renderer = _MarkdownRenderer(root, course, lang)
+    saved_proofreading = safe(root, "output/.ordo/proofreading.json")
+    corrections = _load_proofreading(saved_proofreading) if saved_proofreading.is_file() else {}
+    requested = {}
+    if proofreading is not None:
+        requested = _load_proofreading(proofreading)
+        corrections.update(requested)
+    renderer = _MarkdownRenderer(root, course, lang, corrections)
     data = renderer.document()
     summary = renderer.summary
+    unapplied = corrections.keys() - renderer.applied_proofreading
+    rejected = unapplied & requested.keys()
+    if rejected:
+        identifiers = ", ".join(f"{page}/{block}" for page, block in sorted(rejected))
+        raise Error("proofreading", f"Düzeltme tabanı değişti / correction base changed: {identifiers}")
+    for page, block in sorted(unapplied):
+        summary["warnings"].append(
+            f"Düzeltme tabanı değişti / correction base changed: {page}/{block}"
+        )
+    if proofreading is not None:
+        write_json(saved_proofreading, list(corrections.values()))
     summary["notes_path"] = _publish(root, original, data, lang, summary["warnings"])
 
     # --ui-lang on render also becomes the course's default label language.
