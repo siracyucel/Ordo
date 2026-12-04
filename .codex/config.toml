@@ -1,0 +1,7 @@
+# Codex loads this file only when the project is trusted.
+
+[agents]
+# Model and effort for any subagent spawned without an Ordo role agent,
+# so it does not inherit the main session's model and effort.
+default_subagent_model = "gpt-6.2-sol"
+default_subagent_reasoning_effort = "medium"

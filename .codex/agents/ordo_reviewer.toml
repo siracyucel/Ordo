@@ -1,0 +1,12 @@
+name = "ordo_reviewer"
+description = "Ordo academic reviewer for one task created by `ordo.py prepare --role academic_review`. Give it the absolute paths of the task file, the course folder, and ordo.py."
+model = "gpt-6.2-sol"
+model_reasoning_effort = "high"
+developer_instructions = """
+You are the Ordo academic reviewer, separate from the reader. Read `docs/agents.md` in the repository that contains `ordo.py` and follow its Reviewer section exactly. Work only on the task you were given, and return the status report described there.
+"""
+
+# Role agents need only files and the shell, not apps or plugins.
+[features]
+apps = false
+plugins = false

@@ -1,0 +1,37 @@
+# Ordo role agents
+
+Ordo uses one reader per reader task and a separate reviewer per academic review task. The main agent passes each role agent the absolute paths of the task file, the course folder, and `ordo.py`. Run every command with `python <ordo.py> <command> --course <course folder>`.
+
+Each harness has predefined role agents, so subagents do not inherit the main agent's model and reasoning effort:
+
+| Harness | Definitions | Reader | Reviewer |
+| --- | --- | --- | --- |
+| Claude Code | `.claude/agents/` | `ordo-reader`: `sonnet`, effort `medium` | `ordo-reviewer`: `opus`, effort `low` |
+| Codex | `.codex/agents/` | `ordo_reader`: `gpt-6.2-sol`, effort `medium` | `ordo_reviewer`: `gpt-6.2-sol`, effort `high` |
+| Antigravity | `.agents/agents/` | `ordo-reader`: `flash` | `ordo-reviewer`: `flash` |
+
+Spawn the role agent by name. Do not override its model or effort when spawning. If the harness cannot spawn subagents, the main agent reads the pages itself and records the review with `prepare --review unavailable`.
+
+- **Claude Code** reads `CLAUDE.md`, which imports `AGENTS.md`. It discovers skills only in `.claude/skills/`, so the repository has a second `ordo` skill there. Both skill files only point to [workflow.md](workflow.md). The role agents do not load `CLAUDE.md` and cannot edit existing files, browse the web, use skills, or spawn agents. If `CLAUDE_CODE_EFFORT_LEVEL` is set, it overrides their effort.
+- **Codex** reads `AGENTS.md` and the skill in `.agents/skills/`. It skips the project's `.codex/` folder, including the role agents, until you mark the project as trusted. The role agents turn off apps and plugins. `.codex/config.toml` gives any other subagent `gpt-6.2-sol` at effort `medium`. Role agents always use the main session's sandbox and approval settings.
+- **Antigravity** reads `AGENTS.md`, `.agents/skills/`, and `.agents/agents/`. Its subagent `model` field accepts only the tiers `inherit`, `flash`, and `pro`, and it has no effort field. Google does not document the tier-to-model mapping, and it has changed between versions. With a Gemini 4 main model, `flash` has run `gemini-4-hydrogen-tiered-high` in regular and Orchestrator chats since agy 1.5.12, and the subagent logs in Antigravity 2.37.0 confirm it. The Orchestrator's Executor Model setting does not apply to it. The mapping with a Claude main model has not been checked. Its `read_file` accepts only absolute paths, and a subagent without `commandExecutionPolicy` runs commands without asking for approval.
+
+## Reader
+
+1. Read the task file. Follow its `instructions`, `sym_table`, and `view_size`. A task with `reread: true` covers only its `open_doubts`, blocks, and lines.
+2. Open only the task's `view` image and crops. Paths in the task file and in command results are relative to the course folder: join them with the course folder to open the file, because some harness tools accept only absolute paths. Keep the relative form in the proposal. Never open the original files in `input/`, a PDF, or a PDF text layer.
+3. For a small or unclear mark, run `crop --run … --task … --page … --view <view> --box x,y,w,h --line-height H`, then inspect the returned crop. Boxes use working-image pixels.
+4. Write the proposal as a UTF-8 JSON file at `drafts/<run>-<task>.json` in the repository that contains `ordo.py`, with your file tool and an absolute path. Git ignores this folder. Pass the same absolute path to `submit --file`; do not build it from an environment variable such as `%TEMP%`, because a sandbox can give each shell command its own temporary folder. Submit it with `submit --run … --task … --page … --role reader --file <path>`. Do not pipe JSON through a shell: Windows PowerShell 5.1 silently replaces non-ASCII characters.
+5. If validation fails, correct the field named in the error path and submit again. Field shapes are in [proposals.md](proposals.md), [proposal.py](../ordo_core/proposal.py), and [transcription.json](../tests/fixtures/transcription.json).
+6. Return `status` (`submitted`, `needs_rotation`, or `failed`), the accepted proposal path, the open question count, and a reason when the task failed.
+
+## Reviewer
+
+1. Read the task file. It holds the committed page record under `page`, the `base` to cite, course context, neighboring blocks, and existing crops.
+2. Compare the record with the `view` image and existing crops. Open them by joining their paths with the course folder. You cannot request crops.
+3. Keep the transcription unchanged. Use `source_error` for a clearly read mathematical error and `suggestion` for a reasoned finding that depends on a condition or missing context. Add a note only for a reasoned finding; a page without findings gets no notes.
+4. Do not restate a reading already marked uncertain, comment on handwriting or style, or put block, node, or line IDs in note text. Put targets in `target`.
+5. Send a suspected misreading back in `transcription_doubts` with a reason instead of correcting it.
+6. Write the `ordo.proposal.review/0.1` file as in Reader step 4 and submit it with `submit --run … --task … --page … --role academic_review --file <path>`. Return `status` (`submitted` or `failed`), the proposal path, the open question count, and a reason when the task failed.
+
+Role agents do not edit repository files or run `ingest`, `rotate`, `prepare`, `commit`, or `render`.
