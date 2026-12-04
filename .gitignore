@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.venv/
+
+# Course inputs and outputs
+/courses/
+
+# Proposal drafts written by role agents
+/drafts/*
+!/drafts/.gitkeep

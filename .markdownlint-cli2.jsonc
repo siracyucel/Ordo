@@ -1,0 +1,12 @@
+// Markdown style rules, checked with `npx markdownlint-cli2`.
+{
+  "config": {
+    // Write one paragraph per line and let editors wrap it.
+    "MD013": false,
+    // Agent, skill, and CLAUDE.md files are prompts, so they do not start with a heading.
+    "MD041": false,
+    // Use "-" for list items.
+    "MD004": { "style": "dash" }
+  },
+  "globs": ["README.md", "AGENTS.md", "CLAUDE.md", "docs/**/*.md", ".agents/**/*.md", ".claude/**/*.md"]
+}

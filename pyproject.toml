@@ -1,0 +1,39 @@
+[project]
+name = "ordo"
+version = "0.1.0"
+description = "Visual transcription of academic notes to Markdown"
+requires-python = ">=3.11"
+dynamic = ["dependencies"]
+
+[project.scripts]
+ordo = "ordo_core.cli:main"
+
+[tool.setuptools]
+py-modules = ["ordo"]
+packages = ["ordo_core"]
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}
+
+[dependency-groups]
+dev = ["ruff>=0.17"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+# pycodestyle, Pyflakes, isort, pyupgrade, flake8-bugbear and pydocstyle.
+select = ["E", "W", "F", "I", "UP", "B", "D"]
+# The formatter wraps code; long string literals such as bilingual messages may stay long.
+# Classes document their constructor arguments, so __init__ needs no docstring of its own.
+ignore = ["E501", "D107"]
+
+[tool.ruff.lint.per-file-ignores]
+# Test names describe the behavior they check.
+"tests/*" = ["D101", "D102", "D103"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.isort]
+known-first-party = ["ordo", "ordo_core"]
