@@ -81,7 +81,7 @@ def _changed(lang):
     )
 
 
-def verify_source(root, source, lang="tr"):
+def verify_source(root, source, lang="en"):
     """Check that a source file exists with its recorded digest and return its path."""
     relative = source["path"]
     path = safe(root, relative)
@@ -490,7 +490,7 @@ def reconcile(root, course):
     Returns:
         The renamed paths, each with its previous path.
     """
-    lang = course.get("ui_lang", "tr")
+    lang = course.get("ui_lang", "en")
     if not safe(root, "input").is_dir():
         return []
 
@@ -566,7 +566,7 @@ def ingest(root, course, selections=()):
     A file already registered with the same contents is selected again. Unsupported files, changed
     files, and duplicates under another name are skipped with a reason.
     """
-    lang = course.get("ui_lang", "tr")
+    lang = course.get("ui_lang", "en")
     entries = _input_files(root, lang)
     options, skipped = _selection_options(entries, selections or (), lang)
     renamed = reconcile(root, course)
@@ -756,7 +756,7 @@ def make_view(root, course, page_id, run_id, *, limit=VIEW_LIMIT):
     The record holds the frame size and the scale between view and frame, which frame_box uses to
     map agent boxes.
     """
-    lang = course.get("ui_lang", "tr")
+    lang = course.get("ui_lang", "en")
     source_id, source = source_for(course, page_id)
     path = verify_source(root, source, lang)
     extra = {}
@@ -789,7 +789,7 @@ def make_view(root, course, page_id, run_id, *, limit=VIEW_LIMIT):
 
 def rotate(root, course, page_id, rot):
     """Set the clockwise rotation of a page and return its updated source record."""
-    lang = course.get("ui_lang", "tr")
+    lang = course.get("ui_lang", "en")
     _, source = source_for(course, page_id)
     path = verify_source(root, source, lang)
     if rot not in {0, 90, 180, 270}:
@@ -846,7 +846,7 @@ def _map_edges(edges, view):
     return [x, y, math.ceil(right * scale_x) - x, math.ceil(bottom * scale_y) - y]
 
 
-def frame_box(box, view, *, path="box", lang="tr"):
+def frame_box(box, view, *, path="box", lang="en"):
     """Convert a box from working-image pixels to frame pixels."""
     x, y, width, height = _box_values(box, view["width"], view["height"], path, lang)
     return _map_edges((x, y, x + width, y + height), view)
@@ -911,7 +911,7 @@ def _render_pdf_region(page, source, box, limit):
     return image, reduced or scale < dpi / 72
 
 
-def region(root, source, box, limit=VIEW_LIMIT, lang="tr"):
+def region(root, source, box, limit=VIEW_LIMIT, lang="en"):
     """Return a region of the frame, taken from the original source, up to limit pixels."""
     path = verify_source(root, source, lang)
 
@@ -931,7 +931,7 @@ def region(root, source, box, limit=VIEW_LIMIT, lang="tr"):
     return _fit(image.crop((x, y, x + w, y + h)), limit)
 
 
-def figure(root, source, frame_box, path, lang="tr"):
+def figure(root, source, frame_box, path, lang="en"):
     """Save a region of the frame as a PNG image at path."""
     image, _ = region(root, source, frame_box, FIGURE_LIMIT, lang)
     _write_png(safe(root, path), image)
@@ -946,7 +946,7 @@ def crop(root, course, run_id, task_id, page_id, view, box, line_height=None):
     Returns:
         The crop record, which is also appended to the task's crop log.
     """
-    lang = course.get("ui_lang", "tr")
+    lang = course.get("ui_lang", "en")
     source_id, source = source_for(course, page_id)
 
     # The crop must match the working image the agent is looking at.

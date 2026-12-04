@@ -233,7 +233,7 @@ def _tex_join(values):
     return "".join(chunks)
 
 
-def math_tex(node, ui_lang="tr", *, table=False):
+def math_tex(node, ui_lang="en", *, table=False):
     """Render a validated math tree as TeX; notes also store this to identify their target."""
     return _math_tex(node, ui_lang, table)
 
@@ -741,7 +741,7 @@ def _publish(root, original, data, lang, warnings):
 def render(course_root, course, ui_lang=None):
     """Render a course while the caller holds the course writer lock."""
     root = Path(course_root)
-    lang = ui_lang or course.get("ui_lang", "tr")
+    lang = ui_lang or course.get("ui_lang", "en")
     # Take the digest before rendering, so _publish can detect an edit made meanwhile.
     notes = safe(root, "output/notes.md")
     original = _notes_digest(notes)
@@ -752,6 +752,6 @@ def render(course_root, course, ui_lang=None):
     summary["notes_path"] = _publish(root, original, data, lang, summary["warnings"])
 
     # --ui-lang on render also becomes the course's default label language.
-    if ui_lang is not None and ui_lang != course.get("ui_lang", "tr"):
+    if ui_lang is not None and ui_lang != course.get("ui_lang", "en"):
         write_json(safe(root, "course.json"), {**course, "ui_lang": ui_lang})
     return summary

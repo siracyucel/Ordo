@@ -45,7 +45,7 @@ Ordo turns photographs of handwritten course notes, whiteboards, and PDF pages i
 
    > Follow the Ordo workflow in `docs/workflow.md` to transcribe the sources in `courses/linear-algebra`.
 
-   Add "with English labels" to get English page headings and status lines; the default is Turkish.
+   Ordo's own page headings, status lines, and messages are in English by default. Add "with Turkish labels" to the request to get them in Turkish. The transcription always keeps the source language.
 
 4. Open `courses/linear-algebra/output/notes.md`.
 
@@ -96,7 +96,7 @@ The agent runs these commands for you. Each takes `--course <folder>` and prints
 
 | Command | Purpose |
 | --- | --- |
-| `ingest` | Registers the files in `input/`. Options set the course title (`--label`), the label language (`--ui-lang tr` or `en`), and the PDF pages to process (`--pages`). |
+| `ingest` | Registers the files in `input/`. Options set the course title (`--label`), the label language (`--ui-lang en` or `tr`, English by default), and the PDF pages to process (`--pages`). |
 | `rotate` | Sets the rotation of a sideways page. |
 | `prepare` | Creates reading, review, or reread tasks with working images. |
 | `crop` | Cuts a detailed region from the original source for a reader. |

@@ -27,13 +27,13 @@ class Parser(argparse.ArgumentParser):
 
 def parser():
     """Build the parser with one subcommand per Ordo command."""
-    cli = Parser(description="Ordo · Ders fotoğrafları ve PDF sayfalarından Markdown")
+    cli = Parser(description="Ordo: Markdown from course photos and PDF pages")
     sub = cli.add_subparsers(dest="command", required=True)
 
     # All commands share --course; the other options depend on the command.
     for name in COMMANDS:
         cmd = sub.add_parser(name)
-        cmd.add_argument("--course", default=".", help="Ders klasörü")
+        cmd.add_argument("--course", default=".", help="course folder")
         if name == "ingest":
             cmd.add_argument("--label")
             cmd.add_argument("--description")
@@ -57,7 +57,7 @@ def parser():
             cmd.add_argument("--task", required=True)
         if name == "submit":
             cmd.add_argument("--model")
-            cmd.add_argument("--file", help="UTF-8 öneri dosyası (verilmezse standart girdi)")
+            cmd.add_argument("--file", help="UTF-8 proposal file (standard input if omitted)")
         if name == "prepare":
             cmd.add_argument("--pages", required=True)
             cmd.add_argument("--reread", action="store_true")
@@ -90,7 +90,7 @@ def load_course(path, language, *, allow_new):
             return dict(
                 schema=COURSE_SCHEMA,
                 label=path.parent.name,
-                ui_lang="tr",
+                ui_lang="en",
                 sources={},
                 pages={},
                 page_order=[],
@@ -105,7 +105,7 @@ def load_course(path, language, *, allow_new):
             "course",
             f"course.json şeması {COURSE_SCHEMA} olmalı / course.json schema must be {COURSE_SCHEMA}",
         )
-    lang = course.setdefault("ui_lang", "tr")
+    lang = course.setdefault("ui_lang", "en")
     if (
         lang not in ("tr", "en")
         or not isinstance(course.get("label"), str)
@@ -139,7 +139,7 @@ def execute(args):
     warnings = []
     coursepath = safe(root, "course.json")
     language = getattr(args, "ui_lang", None)
-    ui_language.set(language or "tr")
+    ui_language.set(language or "en")
 
     # The first read sets the message language and fails early. Commands that write the
     # course read it again under the lock, in case another command changed it meanwhile.

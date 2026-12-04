@@ -174,8 +174,8 @@ class WorkflowTest(unittest.TestCase):
         self.cli("render")
         md = (self.course / "output/notes.md").read_text(encoding="utf-8")
         self.assertIn("⟦4|6⟧", md)
-        self.assertIn("AI önerisi", md)
-        self.assertIn("Tamamlandı", md)
+        self.assertIn("AI suggestion", md)
+        self.assertIn("**Academic review:** Done", md)
         self.assertIn("ders.png", md)
         self.assertEqual(len(list((self.course / f"pages/{page}.readings").glob("r*.json"))), 2)
 
@@ -306,7 +306,8 @@ class WorkflowTest(unittest.TestCase):
         for number in range(1, 5):
             with Image.new("RGB", (50, 50), (number, number, number)) as image:
                 image.save(self.inputs / f"sayfa{number}.png")
-        pages = self.cli("ingest")["pages"]
+        # Turkish labels must be requested explicitly; English is the default.
+        pages = self.cli("ingest", "--ui-lang", "tr")["pages"]
 
         # Read three of four pages; the third is blank and must be submitted as blank.
         plan = self.cli("prepare", "--pages", ",".join(pages[:3]))

@@ -173,7 +173,7 @@ def _validate(root, manifest, task, page, proposal, lang):
 def _linked_readings(root, page_id, page):
     """Yield the reading files linked from a page record."""
     for reading_id in page.get("readings", []):
-        _id(r"r[1-9][0-9]*", reading_id, "readings", "tr")
+        _id(r"r[1-9][0-9]*", reading_id, "readings", "en")
         yield read_json(safe(root, _reading_path(page_id, reading_id)))
 
 
@@ -201,7 +201,7 @@ def submit(root, run_id, task_id, page_id, role, proposal, model=None):
 
     A later submit for the same task replaces the pending proposal until the task is committed.
     """
-    lang = read_json(safe(root, "course.json")).get("ui_lang", "tr")
+    lang = read_json(safe(root, "course.json")).get("ui_lang", "en")
     manifest = manifest_for(root, run_id)
     task = _task(root, manifest, run_id, task_id, lang)
     if task["page_id"] != page_id:
@@ -746,7 +746,7 @@ def commit(root, run_id):
     one task is reported and does not stop the others.
     """
     manifest = manifest_for(root, run_id)
-    lang = read_json(safe(root, "course.json")).get("ui_lang", "tr")
+    lang = read_json(safe(root, "course.json")).get("ui_lang", "en")
     tasks = [_task(root, manifest, run_id, task_id, lang) for task_id in manifest["tasks"]]
     # Order: first readings (0), rereads (1), reviews (2); then by task number.
     tasks.sort(

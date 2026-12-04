@@ -11,7 +11,7 @@ from contextvars import ContextVar
 from pathlib import Path
 
 # Message language of the current command; cli sets it from --ui-lang or course.json.
-ui_language = ContextVar("ui_language", default="tr")
+ui_language = ContextVar("ui_language", default="en")
 
 
 def localized(turkish, english):
