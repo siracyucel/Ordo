@@ -1,0 +1,1011 @@
+{
+  "reading": [
+    {
+      "schema": "ordo.proposal.reading/0.1",
+      "view": "work/run_20261203_194012/view/pg_9c1e4a7b20.png",
+      "lines": [
+        {
+          "ref": "L1",
+          "box": [
+            60,
+            165,
+            900,
+            46
+          ],
+          "hint": {
+            "where": "sol sütun, üstten 4. satır",
+            "near": [
+              "Buradan",
+              "elde edilir ve"
+            ],
+            "target": "f(x) = x² + 1"
+          }
+        },
+        {
+          "ref": "L2",
+          "box": [
+            59,
+            215,
+            875,
+            52
+          ],
+          "hint": {
+            "where": "sol sütun, üstten 5. satır",
+            "near": [
+              "g(x) =",
+              "sadeleştirilir."
+            ],
+            "target": "kesrin payındaki üs: 4 mü 6 mı"
+          }
+        }
+      ],
+      "blocks": [
+        {
+          "ref": "B1",
+          "type": "paragraph",
+          "lines": [
+            "L1",
+            "L2"
+          ],
+          "parts": [
+            {
+              "t": "text",
+              "v": "Buradan "
+            },
+            {
+              "t": "math",
+              "math": {
+                "row": [
+                  {
+                    "sym": "f"
+                  },
+                  {
+                    "sym": "("
+                  },
+                  {
+                    "sym": "x"
+                  },
+                  {
+                    "sym": ")"
+                  },
+                  {
+                    "sym": "="
+                  },
+                  {
+                    "sup": {
+                      "base": {
+                        "sym": "x"
+                      },
+                      "exp": {
+                        "sym": "2"
+                      }
+                    }
+                  },
+                  {
+                    "sym": "+"
+                  },
+                  {
+                    "sym": "1"
+                  }
+                ]
+              }
+            },
+            {
+              "t": "text",
+              "v": " elde edilir ve "
+            },
+            {
+              "t": "math",
+              "line": "L2",
+              "math": {
+                "row": [
+                  {
+                    "sym": "g"
+                  },
+                  {
+                    "sym": "("
+                  },
+                  {
+                    "sym": "x"
+                  },
+                  {
+                    "sym": ")"
+                  },
+                  {
+                    "sym": "="
+                  },
+                  {
+                    "frac": {
+                      "num": {
+                        "sup": {
+                          "base": {
+                            "sym": "x"
+                          },
+                          "exp": {
+                            "status": "uncertain",
+                            "alt": [
+                              {
+                                "sym": "4"
+                              },
+                              {
+                                "sym": "6"
+                              }
+                            ],
+                            "box": [
+                              205,
+                              217,
+                              14,
+                              18
+                            ],
+                            "in": "L2"
+                          }
+                        }
+                      },
+                      "den": {
+                        "sym": "x"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "t": "text",
+              "v": " sadeleştirilir."
+            }
+          ]
+        }
+      ],
+      "questions": [],
+      "seen": [
+        "work/run_20261203_194012/view/pg_9c1e4a7b20.png",
+        "work/run_20261203_194012/crops/pg_9c1e4a7b20_c1.png"
+      ]
+    }
+  ],
+  "review": [
+    {
+      "schema": "ordo.proposal.review/0.1",
+      "base": {
+        "page_id": "pg_9c1e4a7b20",
+        "readings": [
+          "r1"
+        ]
+      },
+      "notes": [
+        {
+          "ref": "N1",
+          "kind": "suggestion",
+          "target": {
+            "block": "b01",
+            "node": "n18",
+            "line": "l02",
+            "quote": "\\frac{x^{⟦4|6⟧}}{x}"
+          },
+          "text": "Bu sadeleştirme x ≠ 0 koşulunu gerektirir; kaynakta koşul yazılmamış."
+        }
+      ],
+      "transcription_doubts": []
+    }
+  ],
+  "reread": [
+    {
+      "schema": "ordo.proposal.review/0.1",
+      "base": {
+        "page_id": "pg_9c1e4a7b20",
+        "readings": [
+          "r1"
+        ]
+      },
+      "notes": [
+        {
+          "ref": "N1",
+          "kind": "suggestion",
+          "target": {
+            "block": "b01",
+            "node": "n18",
+            "line": "l02",
+            "quote": "\\frac{x^{⟦4|6⟧}}{x}"
+          },
+          "text": "Bu sadeleştirme x ≠ 0 koşulunu gerektirir; kaynakta koşul yazılmamış."
+        }
+      ],
+      "transcription_doubts": [
+        {
+          "target": {
+            "block": "b01",
+            "node": "n21",
+            "line": "l02",
+            "quote": "x^{⟦4|6⟧}"
+          },
+          "reason": "Paydaki üs 4 veya 6 yerine 2 olabilir; kırpımda tekrar bakılmalı."
+        }
+      ]
+    },
+    {
+      "schema": "ordo.proposal.revision/0.1",
+      "base": {
+        "page_id": "pg_9c1e4a7b20",
+        "readings": [
+          "r1",
+          "r2"
+        ]
+      },
+      "view": "work/run_20261203_194012/view/pg_9c1e4a7b20.png",
+      "revisions": [
+        {
+          "doubt": "d1",
+          "action": "replace_block",
+          "target_block": "b01",
+          "block": {
+            "type": "paragraph",
+            "lines": [
+              "l01",
+              "l02"
+            ],
+            "parts": [
+              {
+                "t": "text",
+                "v": "Buradan "
+              },
+              {
+                "t": "math",
+                "math": {
+                  "row": [
+                    {
+                      "sym": "f"
+                    },
+                    {
+                      "sym": "("
+                    },
+                    {
+                      "sym": "x"
+                    },
+                    {
+                      "sym": ")"
+                    },
+                    {
+                      "sym": "="
+                    },
+                    {
+                      "sup": {
+                        "base": {
+                          "sym": "x"
+                        },
+                        "exp": {
+                          "sym": "2"
+                        }
+                      }
+                    },
+                    {
+                      "sym": "+"
+                    },
+                    {
+                      "sym": "1"
+                    }
+                  ]
+                }
+              },
+              {
+                "t": "text",
+                "v": " elde edilir ve "
+              },
+              {
+                "t": "math",
+                "line": "l02",
+                "math": {
+                  "row": [
+                    {
+                      "sym": "g"
+                    },
+                    {
+                      "sym": "("
+                    },
+                    {
+                      "sym": "x"
+                    },
+                    {
+                      "sym": ")"
+                    },
+                    {
+                      "sym": "="
+                    },
+                    {
+                      "frac": {
+                        "num": {
+                          "sup": {
+                            "base": {
+                              "sym": "x"
+                            },
+                            "exp": {
+                              "sym": "2"
+                            }
+                          }
+                        },
+                        "den": {
+                          "sym": "x"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "t": "text",
+                "v": " sadeleştirilir."
+              }
+            ]
+          },
+          "reason": "Kırpımda paydaki üs net biçimde 2."
+        }
+      ],
+      "seen": [
+        "work/run_20261203_194012/crops/pg_9c1e4a7b20_c1.png"
+      ]
+    }
+  ],
+  "tables": [
+    [
+      {
+        "ref": "L1",
+        "box": [
+          45,
+          80,
+          440,
+          35
+        ],
+        "hint": {
+          "where": "üstteki tablonun ilk satırı",
+          "near": [
+            "Ad",
+            "Değer"
+          ],
+          "target": "başlık satırı"
+        }
+      },
+      {
+        "ref": "L2",
+        "box": [
+          45,
+          120,
+          440,
+          35
+        ],
+        "hint": {
+          "where": "üstteki tablonun ikinci satırı",
+          "near": [
+            "Giriş | çıkış",
+            "Sonuç"
+          ],
+          "target": "matematik içeren satır"
+        }
+      },
+      {
+        "ref": "L3",
+        "box": [
+          45,
+          190,
+          440,
+          40
+        ],
+        "hint": {
+          "where": "alttaki tablonun ilk satırı",
+          "near": [
+            "Paylaşılan",
+            null
+          ],
+          "target": "birleşik hücrenin üstü"
+        }
+      },
+      {
+        "ref": "L4",
+        "box": [
+          45,
+          235,
+          440,
+          40
+        ],
+        "hint": {
+          "where": "alttaki tablonun ikinci satırı",
+          "near": [
+            null,
+            null
+          ],
+          "target": "sağ hücredeki silik yazı"
+        }
+      },
+      {
+        "ref": "L5",
+        "box": [
+          45,
+          280,
+          440,
+          40
+        ],
+        "hint": {
+          "where": "alttaki tablonun üçüncü satırı",
+          "near": [
+            null,
+            null
+          ],
+          "target": "tam genişlikteki hücrede silik yazı"
+        }
+      },
+      {
+        "ref": "L6",
+        "box": [
+          45,
+          360,
+          440,
+          40
+        ],
+        "hint": {
+          "where": "alt yarı, sol sütunda ilk satır",
+          "near": [
+            "Eski",
+            null
+          ],
+          "target": "üzeri çizilmiş 7 ile başlayan ifade"
+        }
+      },
+      {
+        "ref": "L7",
+        "box": [
+          45,
+          410,
+          350,
+          35
+        ],
+        "hint": {
+          "where": "alt yarı, sol sütunda ikinci satır",
+          "near": [
+            null,
+            null
+          ],
+          "target": "iki kenarı seçilen yoğun mürekkep izi"
+        }
+      },
+      {
+        "ref": "L8",
+        "box": [
+          45,
+          480,
+          440,
+          55
+        ],
+        "hint": {
+          "where": "alt yarı, ortadaki ayrık satır",
+          "near": [
+            null,
+            null
+          ],
+          "target": "ortalanmış, üzeri çizili denklem bölgesi"
+        }
+      }
+    ],
+    [
+      {
+        "ref": "B1",
+        "type": "table",
+        "lines": [
+          "L1",
+          "L2"
+        ],
+        "box": [
+          40,
+          75,
+          450,
+          90
+        ],
+        "columns": 2,
+        "header_rows": 1,
+        "rows": [
+          {
+            "lines": [
+              "L1"
+            ],
+            "cells": [
+              {
+                "col": 1,
+                "parts": [
+                  {
+                    "t": "text",
+                    "v": "Ad"
+                  }
+                ]
+              },
+              {
+                "col": 2,
+                "parts": [
+                  {
+                    "t": "text",
+                    "v": "Değer"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "lines": [
+              "L2"
+            ],
+            "cells": [
+              {
+                "col": 1,
+                "parts": [
+                  {
+                    "t": "text",
+                    "v": "Giriş | çıkış"
+                  }
+                ]
+              },
+              {
+                "col": 2,
+                "parts": [
+                  {
+                    "t": "text",
+                    "v": "Sonuç "
+                  },
+                  {
+                    "t": "math",
+                    "math": {
+                      "row": [
+                        {
+                          "sym": "|"
+                        },
+                        {
+                          "sym": "x"
+                        },
+                        {
+                          "sym": "|"
+                        },
+                        {
+                          "sym": "="
+                        },
+                        {
+                          "sup": {
+                            "base": {
+                              "sym": "x"
+                            },
+                            "exp": {
+                              "status": "uncertain",
+                              "alt": [
+                                {
+                                  "sym": "4"
+                                },
+                                {
+                                  "sym": "6"
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "ref": "B2",
+        "type": "table",
+        "lines": [
+          "L3",
+          "L4",
+          "L5"
+        ],
+        "box": [
+          40,
+          185,
+          450,
+          150
+        ],
+        "columns": 3,
+        "header_rows": 0,
+        "rows": [
+          {
+            "lines": [
+              "L3"
+            ],
+            "cells": [
+              {
+                "col": 1,
+                "rowspan": 2,
+                "colspan": 2,
+                "parts": [
+                  {
+                    "t": "text",
+                    "v": "Paylaşılan "
+                  },
+                  {
+                    "t": "math",
+                    "math": {
+                      "sym": "x"
+                    }
+                  }
+                ]
+              },
+              {
+                "col": 3,
+                "parts": []
+              }
+            ]
+          },
+          {
+            "lines": [
+              "L4"
+            ],
+            "cells": [
+              {
+                "col": 3,
+                "parts": [
+                  {
+                    "t": "text",
+                    "status": "illegible",
+                    "in": "L4"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "lines": [
+              "L5"
+            ],
+            "cells": [
+              {
+                "col": 1,
+                "colspan": 3,
+                "parts": [
+                  {
+                    "t": "text",
+                    "status": "illegible",
+                    "in": "L5"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "ref": "B3",
+        "type": "paragraph",
+        "lines": [
+          "L6",
+          "L7"
+        ],
+        "parts": [
+          {
+            "t": "text",
+            "v": "Eski",
+            "struck": true
+          },
+          {
+            "t": "text",
+            "v": " "
+          },
+          {
+            "t": "math",
+            "math": {
+              "row": [
+                {
+                  "sym": "7",
+                  "struck": true
+                },
+                {
+                  "sym": "+"
+                },
+                {
+                  "status": "illegible",
+                  "in": "L6"
+                },
+                {
+                  "sym": "="
+                },
+                {
+                  "status": "unrepresentable",
+                  "in": "L6",
+                  "raw": "2 ve 3 alt alta"
+                }
+              ]
+            }
+          },
+          {
+            "t": "text",
+            "line": "L7",
+            "status": "illegible",
+            "in": "L7"
+          }
+        ]
+      },
+      {
+        "ref": "B4",
+        "type": "equation",
+        "lines": [
+          "L8"
+        ],
+        "status": "illegible",
+        "struck": true
+      }
+    ]
+  ],
+  "tables_markdown": "| Ad | Değer |\n| --- | --- |\n| Giriş \\| çıkış | Sonuç $\\vert x\\vert=x^{⟦4\\vert 6⟧}$ |\n\n![Kaynak tablo](assets/pg_9c1e4a7b20-b02.png)\n\n- Satır 1–2, sütun 1–2 · Paylaşılan $x$\n- Satır 1, sütun 3 · ⟦boş hücre⟧\n- Satır 2, sütun 3 · ⟦okunamadı⟧\n- Satır 3, sütun 1–3 · ⟦okunamadı⟧\n\n~~Eski~~ $\\cancel{7}+\\text{⟦okunamadı⟧}=\\text{⟦şemada gösterilemedi: 2 ve 3 alt alta⟧}$ ⟦okunamadı⟧\n\n~~⟦okunamadı⟧~~",
+  "blocks": [
+    [
+      {
+        "ref": "B1",
+        "type": "heading",
+        "level": 1,
+        "lines": [
+          "L1"
+        ],
+        "parts": [
+          {
+            "t": "text",
+            "v": "Türev Kuralları"
+          }
+        ]
+      },
+      {
+        "ref": "B2",
+        "type": "equation",
+        "lines": [
+          "L2"
+        ],
+        "struck": true,
+        "math": {
+          "row": [
+            {
+              "sym": "x"
+            },
+            {
+              "sym": "+"
+            },
+            {
+              "sym": "1"
+            },
+            {
+              "sym": "="
+            },
+            {
+              "sym": "0"
+            }
+          ]
+        }
+      },
+      {
+        "ref": "B3",
+        "type": "list_item",
+        "level": 1,
+        "marker": "1)",
+        "lines": [
+          "L3"
+        ],
+        "parts": [
+          {
+            "t": "text",
+            "v": "Birinci adım"
+          }
+        ]
+      },
+      {
+        "ref": "B4",
+        "type": "list_item",
+        "level": 2,
+        "marker": "a)",
+        "lines": [
+          "L4"
+        ],
+        "parts": [
+          {
+            "t": "text",
+            "v": "Alt madde"
+          }
+        ]
+      },
+      {
+        "ref": "B5",
+        "type": "figure",
+        "lines": [
+          "L5"
+        ],
+        "box": [
+          60,
+          320,
+          400,
+          180
+        ],
+        "caption": "f(x) grafiği"
+      },
+      {
+        "ref": "B6",
+        "type": "paragraph",
+        "placement": "margin",
+        "lines": [
+          "L6"
+        ],
+        "parts": [
+          {
+            "t": "text",
+            "v": "Sınavda çıkabilir."
+          }
+        ]
+      }
+    ]
+  ],
+  "blocks_markdown": "### Türev Kuralları\n\n$$\n\\cancel{x+1=0}\n$$\n\n1. Birinci adım\n   - a) Alt madde\n\n![Diyagram](assets/pg_9c1e4a7b20-b05.png)\n\nf(x) grafiği\n\n> **Kenar notu:** Sınavda çıkabilir.",
+  "uncertainty": [
+    {
+      "schema": "ordo.proposal.reading/0.1",
+      "view": "work/run_20261203_194012/view/pg_9c1e4a7b20.png",
+      "lines": [
+        {
+          "ref": "L1",
+          "box": [
+            60,
+            120,
+            800,
+            44
+          ],
+          "hint": {
+            "where": "üstte, 1. satır",
+            "near": [
+              "Bu",
+              "ile"
+            ],
+            "target": "kare veya kural"
+          }
+        },
+        {
+          "ref": "L2",
+          "box": [
+            60,
+            175,
+            600,
+            44
+          ],
+          "hint": {
+            "where": "üstte, 2. satır",
+            "near": [
+              "#",
+              "2"
+            ],
+            "target": "$10 * 2"
+          }
+        },
+        {
+          "ref": "L3",
+          "box": [
+            60,
+            230,
+            500,
+            44
+          ],
+          "hint": {
+            "where": "üstte, 3. satır",
+            "near": [
+              "sin",
+              "α"
+            ],
+            "target": "sin x ≠ α"
+          }
+        }
+      ],
+      "blocks": [
+        {
+          "ref": "B1",
+          "type": "paragraph",
+          "lines": [
+            "L1"
+          ],
+          "parts": [
+            {
+              "t": "text",
+              "v": "Bu "
+            },
+            {
+              "t": "text",
+              "status": "uncertain",
+              "alt": [
+                "kare",
+                "kural"
+              ],
+              "in": "L1"
+            },
+            {
+              "t": "text",
+              "v": " ile"
+            }
+          ]
+        },
+        {
+          "ref": "B2",
+          "type": "paragraph",
+          "lines": [
+            "L2"
+          ],
+          "parts": [
+            {
+              "t": "text",
+              "v": "# $10 * 2"
+            }
+          ]
+        },
+        {
+          "ref": "B3",
+          "type": "paragraph",
+          "lines": [
+            "L3"
+          ],
+          "parts": [
+            {
+              "t": "math",
+              "math": {
+                "row": [
+                  {
+                    "sym": "sin"
+                  },
+                  {
+                    "sym": "x"
+                  },
+                  {
+                    "sym": "≠"
+                  },
+                  {
+                    "sym": "α"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ],
+      "questions": [
+        {
+          "ref": "Q1",
+          "target": {
+            "block": "B1",
+            "line": "L1"
+          },
+          "text": "El yazısı kare mi kural mı?"
+        }
+      ],
+      "seen": [
+        "work/run_20261203_194012/view/pg_9c1e4a7b20.png"
+      ]
+    },
+    {
+      "schema": "ordo.proposal.review/0.1",
+      "base": {
+        "page_id": "pg_9c1e4a7b20",
+        "readings": [
+          "r1"
+        ]
+      },
+      "notes": [
+        {
+          "ref": "N1",
+          "kind": "source_error",
+          "target": {
+            "block": "b01"
+          },
+          "text": "Burada kural yerine tanım kullanılmalı."
+        },
+        {
+          "ref": "N2",
+          "kind": "suggestion",
+          "target": {
+            "block": "b01"
+          },
+          "text": "Koşul ayrıca belirtilebilir."
+        }
+      ],
+      "transcription_doubts": []
+    }
+  ],
+  "uncertainty_markdown": "Bu ⟦kare|kural⟧ ile\n\n> **AI kontrolü · Kaynakta hata:** Burada kural yerine tanım kullanılmalı.\n\n> **AI önerisi:** Koşul ayrıca belirtilebilir.\n\n> **Açık soru:** El yazısı kare mi kural mı?\n\n\\# \\$10 \\* 2\n\n$\\sin x\\neq\\alpha$"
+}

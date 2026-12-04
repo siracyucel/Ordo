@@ -1,0 +1,216 @@
+"""Cover rejection paths and page history under the Stage 1 proposal lifecycle."""
+
+import json
+import unittest
+from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from PIL import Image, ImageDraw
+
+from ordo_core.cli import execute, parser
+from ordo_core.common import Error, read_json
+from ordo_core.records import commit, submit
+
+FIXTURE = Path(__file__).with_name("fixtures") / "transcription.json"
+
+
+def examples(key):
+    """Return the example proposals stored under key in the shared fixture."""
+    return json.loads(FIXTURE.read_text(encoding="utf-8"))[key]
+
+
+class RecordsTest(unittest.TestCase):
+    """Calls submit and commit directly on a course with one ingested page."""
+
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        (self.root / "input").mkdir()
+        with Image.new("RGB", (2048, 3136), "white") as image:
+            ImageDraw.Draw(image).rectangle((414, 440, 425, 455), fill="black")
+            image.save(self.root / "input/source.png")
+        self.page_id = self.command("ingest", "--label", "MAT201")["pages"][0]
+        self.reader = self.prepare()
+        self.run = self.reader["run_id"]
+
+    def command(self, command, *arguments):
+        """Run an Ordo command in-process and return its result."""
+        return execute(parser().parse_args([command, "--course", str(self.root), *arguments]))
+
+    def prepare(self, *arguments):
+        """Prepare a task for the page and return the task file."""
+        result = self.command("prepare", "--pages", self.page_id, *arguments)
+        return read_json(self.root / result["tasks"][0])
+
+    def submit(self, task, proposal):
+        """Submit a proposal for a task in the current run."""
+        return submit(self.root, self.run, task["task_id"], self.page_id, task["role"], proposal)
+
+    def page(self):
+        """Return the committed page record."""
+        return read_json(self.root / f"pages/{self.page_id}.json")
+
+    def raw(self, n):
+        """Return the path of reading file rN."""
+        return self.root / f"pages/{self.page_id}.readings/r{n}.json"
+
+    def reading(self):
+        """Return the documented example reading, pointed at the reader task's view."""
+        proposal = examples("reading")[0]
+        proposal.update(view=self.reader["view"], seen=[self.reader["view"]])
+        return proposal
+
+    def test_invalid_replacements_keep_last_valid_proposal_and_numbered_positions(self):
+        # An agent-supplied ID is dropped with a warning.
+        proposal = self.reading()
+        proposal["blocks"][0]["id"] = "not-an-agent-id"
+        accepted = self.submit(self.reader, proposal)
+        self.assertEqual(accepted["warnings"][0]["path"], "blocks[0].id")
+        proposal_path = self.root / accepted["proposal"]
+        first = proposal_path.read_bytes()
+
+        # Each invalid change is rejected at its field and leaves the stored proposal as is.
+        mutations = (
+            ("blocks[0].lines[2]", lambda p: p["blocks"][0]["lines"].append("L3")),
+            ("lines[1].ref", lambda p: p["lines"][1].update(ref="L1")),
+            ("blocks[0].parts[3].line", lambda p: p["blocks"][0]["parts"][3].update(line="L3")),
+            ("blocks[0].parts[3].line", lambda p: p["blocks"][0]["lines"].reverse()),
+            ("lines[1].box", lambda p: p["lines"][1].update(box=[59, 215, 1600, 52])),
+            ("lines[0].hint.near", lambda p: p["lines"][0]["hint"].pop("near")),
+            ("seen[1]", lambda p: p["seen"].append("work/elsewhere/crops/unknown.png")),
+        )
+        for field, edit in mutations:
+            with self.subTest(field=field):
+                invalid = deepcopy(proposal)
+                edit(invalid)
+                with self.assertRaises(Error) as error:
+                    self.submit(self.reader, invalid)
+                self.assertEqual(error.exception.path, field)
+                self.assertEqual(proposal_path.read_bytes(), first)
+
+        # Commit maps references to permanent IDs and boxes to frame pixels.
+        commit(self.root, self.run)
+        page = self.page()
+        raw = read_json(self.raw(1))
+        self.assertEqual(raw["ref_map"], {"L1": "l01", "L2": "l02", "B1": "b01"})
+        self.assertEqual(page["lines"][0]["seen"][0]["box"], [120, 330, 1800, 92])
+        block = page["blocks"][0]
+        self.assertEqual(block["next_node"], 23)
+        exponent = block["parts"][3]["math"]["row"][5]["frac"]["num"]["sup"]["exp"]
+        self.assertEqual(exponent["id"], "n21")
+        self.assertEqual(exponent["box"]["box"], [410, 434, 28, 36])
+        self.assertNotIn("id", raw["proposal"]["blocks"][0])
+
+    def test_review_reread_preserves_old_notes_and_caps_rounds(self):
+        self.submit(self.reader, self.reading())
+        commit(self.root, self.run)
+        raw_one = self.raw(1).read_bytes()
+        changes = examples("reread")
+
+        # The review adds a note and a doubt, which opens a reread.
+        review = self.prepare("--run", self.run, "--role", "academic_review")
+        first = deepcopy(changes[0])
+        first["base"] = review["base"]
+        self.submit(review, first)
+        commit(self.root, self.run)
+        self.assertEqual(self.page()["open_doubts"][0]["status"], "open")
+        self.assertEqual(self.page()["notes"][0]["target"]["path"], "/parts/3/math/row/5")
+
+        # A reread closed without a proposal does not use the round; the next one replaces
+        # the block, continues its node numbering, and makes the old note stale.
+        self.prepare("--run", self.run, "--reread")
+        commit(self.root, self.run)
+        reread = self.prepare("--run", self.run, "--reread")
+        self.assertEqual(reread["base"]["readings"], ["r1", "r2"])
+        revision = deepcopy(changes[1])
+        revision.update(base=reread["base"], view=reread["view"], seen=[reread["view"]])
+        self.submit(reread, revision)
+        commit(self.root, self.run)
+        after = self.page()
+        self.assertEqual(after["open_doubts"][0]["status"], "closed")
+        self.assertEqual(after["notes"][0]["status"], "stale")
+        self.assertEqual(after["blocks"][0]["readings"], ["r1", "r3"])
+        self.assertEqual(after["blocks"][0]["parts"][1]["math"]["id"], "n23")
+        self.assertEqual(after["lines"][0]["readings"], ["r1"])
+        self.assertEqual(read_json(self.raw(3))["header"]["kind"], "reread")
+
+        # A second review supersedes the stale note. Its doubt becomes an open question,
+        # because this run's reread is used. Reading r1 never changes.
+        review = self.prepare("--run", self.run, "--role", "academic_review")
+        refreshed = deepcopy(first)
+        refreshed["base"] = review["base"]
+        refreshed["notes"][0]["target"] = {"block": "b01"}
+        refreshed["notes"][0]["supersedes"] = "nt1"
+        refreshed["transcription_doubts"][0]["target"].pop("node")
+        self.submit(review, refreshed)
+        commit(self.root, self.run)
+        after = self.page()
+        self.assertEqual(after["checks"]["academic_review"], "done")
+        self.assertEqual(after["notes"][0]["status"], "superseded")
+        self.assertEqual(after["notes"][1]["supersedes"], "nt1")
+        self.assertEqual(after["questions"][0]["by"], "academic_review")
+        self.assertEqual(after["questions"][0]["readings"], ["r4"])
+        self.assertEqual(after["questions"][0]["target"], {"block": "b01", "line": "l02"})
+        self.assertEqual(self.raw(1).read_bytes(), raw_one)
+
+    def test_interruption_preserves_orphan_and_recovers_missing_marker(self):
+        self.submit(self.reader, self.reading())
+
+        # An orphaned r1 left by an interruption is kept, and the reading becomes r2.
+        self.raw(1).parent.mkdir(parents=True)
+        self.raw(1).write_text("{}", encoding="utf-8")
+        first = commit(self.root, self.run)
+        self.assertEqual(len(first["warnings"]), 1)
+        self.assertEqual(self.page()["readings"], ["r2"])
+        self.assertEqual(self.raw(1).read_text(encoding="utf-8"), "{}")
+
+        # Without its marker, the task is recovered instead of committed a second time.
+        (self.root / f"work/{self.run}/proposals/t1.committed").unlink()
+        recovered = commit(self.root, self.run)
+        self.assertTrue(recovered["committed"][0]["recovered"])
+        self.assertEqual(self.page()["readings"], ["r2"])
+        self.assertFalse(self.raw(3).exists())
+
+    def test_table_validation_and_cell_node_order(self):
+        lines, blocks = examples("tables")
+        proposal = {
+            "schema": "ordo.proposal.reading/0.1",
+            "view": self.reader["view"],
+            "lines": lines,
+            "blocks": blocks,
+        }
+
+        # Each invalid table change is rejected at its field.
+        mutations = (
+            (
+                "blocks[1].rows[1].cells[0].col",
+                lambda p: p["blocks"][1]["rows"][1]["cells"][0].update(col=2),
+            ),
+            (
+                "blocks[1].rows[2].cells[0].colspan",
+                lambda p: p["blocks"][1]["rows"][2]["cells"][0].update(colspan=4),
+            ),
+            ("blocks[1].rows[0].cells", lambda p: p["blocks"][1]["rows"][0]["cells"].pop()),
+            ("blocks[0].header_rows", lambda p: p["blocks"][0].update(header_rows=3)),
+            ("blocks[0].rows[0].lines", lambda p: p["blocks"][0].update(box=[46, 75, 444, 90])),
+        )
+        for field, edit in mutations:
+            with self.subTest(field=field):
+                invalid = deepcopy(proposal)
+                edit(invalid)
+                with self.assertRaises(Error) as error:
+                    self.submit(self.reader, invalid)
+                self.assertEqual(error.exception.path, field)
+
+        # Math nodes in cells are numbered per block, in row and cell order.
+        self.submit(self.reader, proposal)
+        commit(self.root, self.run)
+        first, second = self.page()["blocks"][:2]
+        self.assertEqual(
+            first["rows"][1]["cells"][1]["parts"][1]["math"]["row"][4]["sup"]["exp"]["id"], "n8"
+        )
+        self.assertEqual(second["rows"][0]["cells"][0]["parts"][1]["math"]["id"], "n1")
+        self.assertEqual(second["box"], [80, 370, 900, 300])
+        self.assertEqual(second["rows"][1]["cells"][0]["parts"][0]["in"], "l04")
