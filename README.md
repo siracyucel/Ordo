@@ -139,17 +139,11 @@ Ordo saves accepted corrections in `output/.ordo/proofreading.json` and reuses t
 
 ## Previewing math
 
-If KaTeX 0.18.10 reports errors for double brackets or `≠` inside `\text{…}`, add these macros to the previewer's KaTeX configuration. This version supports `\cancel` out of the box.
+Ordo writes numbered equations, piecewise functions, matrices, determinants, grouped equations, labeled braces and vector accents as LaTeX. See [structured math](docs/proposals.md#equations-and-structured-math) for examples. A printed number becomes a display tag or a parenthesized number after a margin formula. Function arguments remain part of the expression.
 
-```json
-{
-  "macros": {
-    "⟦": "\\TextOrMath{\\char\"27E6}{\\llbracket}",
-    "⟧": "\\TextOrMath{\\char\"27E7}{\\rrbracket}",
-    "≠": "\\TextOrMath{\\char\"2260}{\\neq}"
-  }
-}
-```
+In math, an unreadable mark appears as `\text{[illegible]}`. Competing readings retain their double brackets. Ordo escapes unsupported source descriptions and keeps them visible. Recheck an old description against the image before replacing it with structured math.
+
+Re-rendering handles historical `\quad` spacing without a new reading. Ordo also checks pre-upgrade corrections against the exact older rendering of the current block and any supplied reviews. If neither version matches, the normal stale-correction rules apply.
 
 ## Development
 

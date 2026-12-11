@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw
 
 from ordo_core.cli import execute, parser
 from ordo_core.common import Error, read_json
+from ordo_core.proposal import Validator, block_math_nodes
 from ordo_core.records import commit, submit
 
 FIXTURE = Path(__file__).with_name("fixtures") / "transcription.json"
@@ -61,6 +62,200 @@ class RecordsTest(unittest.TestCase):
         proposal = examples("reading")[0]
         proposal.update(view=self.reader["view"], seen=[self.reader["view"]])
         return proposal
+
+    def structured_reading(self):
+        """Return a labeled equation that exercises all structured math forms."""
+        proposal = self.reading()
+        math = {
+            "row": [
+                {
+                    "cases": [
+                        {"condition": {"text": "aksi halde", "in": "L1"}, "value": {"sym": "x"}},
+                        {"value": {"sym": "0"}},
+                    ]
+                },
+                {"matrix": {"delimiter": "square", "rows": [[{"sym": "a"}, {"sym": "b"}]]}},
+                {"determinant": {"rows": [[{"sym": "d", "ref": "N1"}]]}},
+                {
+                    "group": {
+                        "side": "right",
+                        "lines": [
+                            {"vector": {"body": {"row": [{"sym": "P"}, {"sym": "Q"}]}}},
+                            {"hat": {"body": {"sym": "n"}}},
+                        ],
+                    }
+                },
+                {"underbrace": {"label": {"sym": "1"}, "body": {"sym": "x"}}},
+                {"overbrace": {"body": {"sym": "y"}, "label": {"text": "toplam"}}},
+            ]
+        }
+        proposal["blocks"] = [
+            {"ref": "B1", "type": "equation", "lines": ["L1"], "math": math, "label": "4a"}
+        ]
+        proposal["questions"] = []
+        return proposal
+
+    def test_old_pending_spacing_can_still_be_committed(self):
+        """Keep validation of previously accepted spacing independent of new submissions."""
+        node = {"sym": r"\quad"}
+        Validator(self.reader, {}, None, "en", accepted=True).math(node, "math", [])
+        with self.assertRaisesRegex(Error, "label"):
+            Validator(self.reader, {}, None, "en").math(node, "math", [])
+
+    def test_structured_math_rejects_invalid_shapes_at_the_field(self):
+        proposal = self.structured_reading()
+        accepted = self.submit(self.reader, proposal)
+        path = self.root / accepted["proposal"]
+        original = path.read_bytes()
+        edits = (
+            (0, {"cases": []}, ".cases"),
+            (0, {"cases": [{"condition": {"sym": "x"}}]}, ".cases[0].value"),
+            (0, {"cases": [{"value": {"sym": "x"}, "condition": "else"}]}, ".cases[0].condition"),
+            (0, {"cases": [{"value": {"sym": r"\quad"}}]}, ".cases[0].value.sym"),
+            (
+                0,
+                {"cases": [{"value": {"sym": "x"}, "condition": {"text": " "}}]},
+                ".cases[0].condition.text",
+            ),
+            (1, {"matrix": {"rows": [[{"sym": "x"}]]}}, ".matrix.delimiter"),
+            (1, {"matrix": {"delimiter": r"\left", "rows": [[{"sym": "x"}]]}}, ".matrix.delimiter"),
+            (1, {"matrix": {"delimiter": "none", "rows": [[{"sym": "x"}], []]}}, ".matrix.rows[1]"),
+            (
+                1,
+                {
+                    "matrix": {
+                        "delimiter": "round",
+                        "rows": [[{"sym": "x"}], [{"sym": "x"}, {"sym": "y"}]],
+                    }
+                },
+                ".matrix.rows[1]",
+            ),
+            (2, {"determinant": {"rows": [[{"sym": "x"}, {"sym": "y"}]]}}, ".determinant.rows[0]"),
+            (3, {"group": {"side": "both", "lines": [{"sym": "x"}]}}, ".group.side"),
+            (3, {"group": {"side": "left", "lines": []}}, ".group.lines"),
+            (
+                3,
+                {"group": {"side": "left", "lines": [{"vector": {}}]}},
+                ".group.lines[0].vector.body",
+            ),
+            (
+                3,
+                {"group": {"side": "left", "lines": [{"hat": {"body": "x"}}]}},
+                ".group.lines[0].hat.body",
+            ),
+            (4, {"underbrace": {"body": {"sym": "x"}}}, ".underbrace.label"),
+            (5, {"overbrace": {"label": {"text": "toplam"}}}, ".overbrace.body"),
+        )
+        for index, node, suffix in edits:
+            with self.subTest(node=node):
+                invalid = deepcopy(proposal)
+                invalid["blocks"][0]["math"]["row"][index] = node
+                with self.assertRaises(Error) as error:
+                    self.submit(self.reader, invalid)
+                self.assertEqual(error.exception.path, f"blocks[0].math.row[{index}]{suffix}")
+                self.assertEqual(path.read_bytes(), original)
+
+        for label in (3, "(3)", "", r"3\text{x}", "3.", "3\n"):
+            with self.subTest(label=label):
+                invalid = deepcopy(proposal)
+                invalid["blocks"][0]["label"] = label
+                with self.assertRaises(Error) as error:
+                    self.submit(self.reader, invalid)
+                self.assertEqual(error.exception.path, "blocks[0].label")
+
+        invalid = self.reading()
+        invalid["blocks"][0]["label"] = "3"
+        with self.assertRaises(Error) as error:
+            self.submit(self.reader, invalid)
+        self.assertEqual(error.exception.path, "blocks[0].label")
+
+    def test_structured_math_preserves_node_order_and_review_targets_through_reread(self):
+        reading = self.structured_reading()
+        self.submit(self.reader, reading)
+        commit(self.root, self.run)
+
+        block = self.page()["blocks"][0]
+        self.assertEqual(block["label"], "4a")
+        nodes = {path: node for node, path in block_math_nodes(block)}
+        targets = {
+            "/math/row/0/cases/0/value": "n3",
+            "/math/row/0/cases/0/condition": "n4",
+            "/math/row/1/matrix/rows/0/1": "n8",
+            "/math/row/2/determinant/rows/0/0": "n10",
+            "/math/row/3/group/lines/0/vector/body/row/1": "n15",
+            "/math/row/3/group/lines/1/hat/body": "n17",
+            "/math/row/4/underbrace/label": "n20",
+            "/math/row/5/overbrace/label": "n23",
+        }
+        self.assertEqual({p: nodes[p]["id"] for p in targets}, targets)
+        self.assertEqual(nodes["/math/row/0/cases/0/condition"]["in"], "l01")
+        self.assertEqual(read_json(self.raw(1))["ref_map"]["N1"], "b01/n10")
+
+        review = self.prepare("--run", self.run, "--role", "academic_review")
+        finding = {
+            "schema": "ordo.proposal.review/0.1",
+            "base": review["base"],
+            "notes": [
+                {
+                    "ref": f"N{index}",
+                    "kind": "suggestion",
+                    "target": {"block": "b01", "node": node},
+                    "text": "Check the stated expression.",
+                }
+                for index, node in enumerate(targets.values(), 1)
+            ],
+            "transcription_doubts": [
+                {"target": {"block": "b01", "node": "n4"}, "reason": "Check the branch condition."}
+            ],
+        }
+        invalid = deepcopy(finding)
+        invalid["notes"][0]["target"]["node"] = "n100"
+        with self.assertRaises(Error) as error:
+            self.submit(review, invalid)
+        self.assertEqual(error.exception.path, "notes[0].target.node")
+        self.submit(review, finding)
+        commit(self.root, self.run)
+        self.assertEqual(
+            {note["target"]["path"]: note["target"]["node"] for note in self.page()["notes"]},
+            targets,
+        )
+        condition_path = "/math/row/0/cases/0/condition"
+        quotes = {note["target"]["path"]: note["target"]["tex"] for note in self.page()["notes"]}
+        self.assertEqual(quotes[condition_path], r"\text{aksi halde}")
+
+        reread = self.prepare("--run", self.run, "--reread")
+        replacement = deepcopy(reading["blocks"][0])
+        replacement.pop("ref")
+        replacement["lines"] = ["l01"]
+        condition = replacement["math"]["row"][0]["cases"][0]["condition"]
+        condition.update(text="diğer durumlarda", **{"in": "l01"})
+        self.submit(
+            reread,
+            {
+                "schema": "ordo.proposal.revision/0.1",
+                "base": reread["base"],
+                "view": reread["view"],
+                "seen": [reread["view"]],
+                "revisions": [
+                    {
+                        "doubt": reread["open_doubts"][0]["id"],
+                        "action": "replace_block",
+                        "reason": "The source reads diğer durumlarda.",
+                        "target_block": "b01",
+                        "block": replacement,
+                    }
+                ],
+            },
+        )
+        commit(self.root, self.run)
+        updated = self.page()
+        self.assertTrue(all(note["status"] == "stale" for note in updated["notes"]))
+        self.assertEqual(updated["blocks"][0]["math"]["id"], "n24")
+        self.assertEqual(updated["open_doubts"][0]["status"], "closed")
+        self.command("render")
+        notes = (self.root / "output/notes.md").read_text(encoding="utf-8")
+        self.assertIn(r"\text{diğer durumlarda}", notes)
+        self.assertIn(r"$\text{aksi halde}$", notes)
 
     def test_invalid_replacements_keep_last_valid_proposal_and_numbered_positions(self):
         # An agent-supplied ID is dropped with a warning.

@@ -733,7 +733,7 @@
       }
     ]
   ],
-  "tables_markdown": "| Ad | Değer |\n| --- | --- |\n| Giriş \\| çıkış | Sonuç $\\vert x\\vert=x^{⟦4\\vert 6⟧}$ |\n\n![Kaynak tablo](assets/pg_9c1e4a7b20-b02.png)\n\n- Satır 1–2, sütun 1–2 · Paylaşılan $x$\n- Satır 1, sütun 3 · ⟦boş hücre⟧\n- Satır 2, sütun 3 · ⟦okunamadı⟧\n- Satır 3, sütun 1–3 · ⟦okunamadı⟧\n\n~~Eski~~ $\\cancel{7}+\\text{⟦okunamadı⟧}=\\text{⟦şemada gösterilemedi: 2 ve 3 alt alta⟧}$ ⟦okunamadı⟧\n\n~~⟦okunamadı⟧~~",
+  "tables_markdown": "| Ad | Değer |\n| --- | --- |\n| Giriş \\| çıkış | Sonuç $\\vert x\\vert=x^{⟦4\\vert 6⟧}$ |\n\n![Kaynak tablo](assets/pg_9c1e4a7b20-b02.png)\n\n- Satır 1–2, sütun 1–2 · Paylaşılan $x$\n- Satır 1, sütun 3 · ⟦boş hücre⟧\n- Satır 2, sütun 3 · ⟦okunamadı⟧\n- Satır 3, sütun 1–3 · ⟦okunamadı⟧\n\n~~Eski~~ $\\cancel{7}+\\text{[okunamadı]}=\\text{[şemada gösterilemedi: 2 ve 3 alt alta]}$ ⟦okunamadı⟧\n\n~~⟦okunamadı⟧~~",
   "blocks": [
     [
       {

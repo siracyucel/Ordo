@@ -134,7 +134,7 @@ def _check_evidence(root, record, path, lang):
     )
 
 
-def _validate(root, manifest, task, page, proposal, lang):
+def _validate(root, manifest, task, page, proposal, lang, *, accepted=False):
     """Validate a proposal and the images it lists in seen.
 
     Returns:
@@ -142,7 +142,7 @@ def _validate(root, manifest, task, page, proposal, lang):
         header.
     """
     view = _view(manifest, task, lang)
-    Validator(task, view, page, lang).validate(proposal)
+    Validator(task, view, page, lang, accepted=accepted).validate(proposal)
     _check_evidence(root, view, "view", lang)
 
     # Every image in seen must be the view or a crop this task may cite, and unchanged.
@@ -648,7 +648,8 @@ def _commit_one(root, manifest, task, page, next_reading, lang, warnings):
                 _message(lang, "öneri görevle uyuşmuyor", "the proposal does not match the task"),
             )
     proposal = envelope["proposal"]
-    view, evidence = _validate(root, manifest, task, page, proposal, lang)
+    # Pre-upgrade submissions may already contain legacy spacing symbols.
+    view, evidence = _validate(root, manifest, task, page, proposal, lang, accepted=True)
 
     # The main agent applies a rotation with rotate, which closes this task.
     schema = proposal["schema"]

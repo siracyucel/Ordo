@@ -59,6 +59,176 @@ class RenderingTest(unittest.TestCase):
             self.root / f"pages/{PAGE}.json", {"readings": ["r1"], "blocks": blocks, **fields}
         )
 
+    def test_legacy_equation_spacing_is_not_a_general_tex_escape(self):
+        for number in ("3", "4"):
+            row = [{"sym": s} for s in (",", r"\quad", "(", number, ")")]
+            self.assertEqual(rendering.math_tex({"row": row}), rf",\quad({number})")
+
+        self.assertNotIn(r"\quad", rendering.SYMBOL_TEX)
+        self.assertEqual(rendering.math_tex({"sym": r"\input"}), r"\mathrm{\textbackslash{}input}")
+
+    def test_legacy_symbols_keep_their_meaning_without_preview_macros(self):
+        """Avoid missing glyphs in older inverse transforms and isolated annotations."""
+        for symbol, tex in (
+            ("⁻¹", "^{-1}"),
+            ("⏟", r"\underbrace{\phantom{x}}"),
+            ("①", r"\text{\textcircled{1}}"),
+        ):
+            self.assertEqual(rendering.math_tex({"sym": symbol}), tex)
+        self.assertEqual(rendering.math_tex({"text": "0 ≤ π"}), r"\text{0 }\leq\text{ }\pi\text{}")
+
+    def test_equation_numbers_and_function_arguments(self):
+        """Keep printed numbers outside the expression and any strike."""
+        formula = {"row": [{"sym": s} for s in "f(3)"]}
+        base = {"type": "equation", "math": formula}
+        self.record(
+            [
+                dict(base, id="b01"),
+                dict(base, id="b02", label="3"),
+                dict(base, id="b03", label="4a", placement="margin"),
+                dict(base, id="b04", label="2.1", struck=True),
+            ]
+        )
+        self.render()
+        text = self.notes.read_text(encoding="utf8")
+        self.assertIn("$$\nf(3)\n$$", text)
+        self.assertIn("$$\nf(3)\\tag{3}\n$$", text)
+        self.assertIn("$f(3)$ (4a)", text)
+        self.assertIn(r"\cancel{f(3)}\tag{2.1}", text)
+
+    def test_branches_keep_strict_boundaries_and_literal_conditions(self):
+        """Preserve both open endpoints from the translated function example."""
+
+        def row(text):
+            """Build the source's ordered single-character symbols."""
+            return {"row": [{"sym": s} for s in text]}
+
+        cases = {
+            "cases": [
+                {"value": row("0,"), "condition": row("t<a")},
+                {"value": row("f(t-a),"), "condition": row("t>a")},
+            ]
+        }
+        self.assertEqual(
+            rendering.math_tex(cases), r"\begin{cases}0, & t<a \\ f(t-a), & t>a\end{cases}"
+        )
+
+        cases["cases"] = [
+            {"value": row("x"), "condition": row("|x|≤1")},
+            {"value": row("0"), "condition": {"text": "aksi halde"}},
+            {"value": row("y")},
+        ]
+        part = {"t": "math", "math": cases}
+        self.assertEqual(
+            rendering._parts([part], "tr", table=True),
+            r"$\begin{cases}x & \vert x\vert\leq1 \\ 0 & \text{aksi halde} \\ y\end{cases}$",
+        )
+
+    def test_matrix_delimiters_and_determinant_signs(self):
+        """Verify row and column order in a vector product and a Jacobian."""
+        basis = [{"hat": {"body": {"sym": axis}}} for axis in "ijk"]
+        rows = [
+            basis,
+            *[
+                [
+                    {"sym": str(s)} if s > 0 else {"row": [{"sym": "-"}, {"sym": "1"}]}
+                    for s in values
+                ]
+                for values in ((1, 1, -1), (4, -1, -1))
+            ],
+        ]
+        self.assertEqual(
+            rendering.math_tex({"determinant": {"rows": rows}}),
+            r"\begin{vmatrix}\widehat{i} & \widehat{j} & \widehat{k} \\ 1 & 1 & -1 \\ 4 & -1 & -1\end{vmatrix}",
+        )
+
+        rows = [
+            [{"row": [{"sym": "-"}, {"sym": "1"}]}, {"row": [{"sym": "cos"}, {"sym": "v"}]}],
+            [{"sym": "0"}, {"row": [{"sym": "2"}, {"sym": "v"}]}],
+        ]
+        for delimiter, env in [
+            ("round", "pmatrix"),
+            ("square", "bmatrix"),
+            ("curly", "Bmatrix"),
+            ("none", "matrix"),
+        ]:
+            matrix = {"matrix": {"rows": rows, "delimiter": delimiter}}
+            self.assertEqual(
+                rendering.math_tex(matrix), rf"\begin{{{env}}}-1 & \cos v \\ 0 & 2v\end{{{env}}}"
+            )
+
+    def test_accent_and_brace_scope(self):
+        """Separate the arrow's operand from a subscript or a brace label."""
+        points = [{"sub": {"base": {"sym": "P"}, "idx": {"sym": i}}} for i in "12"]
+        vector = {"vector": {"body": {"row": points}}}
+        self.assertEqual(rendering.math_tex(vector), r"\overrightarrow{P_{1}P_{2}}")
+        sub = {"sub": {"base": {"vector": {"body": {"sym": "n"}}}, "idx": {"sym": "1"}}}
+        self.assertEqual(rendering.math_tex(sub), r"{\overrightarrow{n}}_{1}")
+        for symbol in ("î", "î"):
+            self.assertEqual(rendering.math_tex({"sym": symbol}), r"\widehat{i}")
+        for node in ({"sym": "∇⃗"}, {"row": [{"sym": "∇"}, {"sym": "⃗"}]}):
+            self.assertEqual(rendering.math_tex(node), r"\overrightarrow{\nabla}")
+
+        brace = {
+            "body": {"row": [{"sym": s} for s in "f(1,2)"]},
+            "label": {"row": [{"sym": "−"}, {"sym": "3"}]},
+        }
+        group = {"group": {"side": "right", "lines": [{"underbrace": brace}, {"overbrace": brace}]}}
+        self.assertEqual(
+            rendering.math_tex(group),
+            r"\left.\begin{aligned}\underbrace{f(1,2)}_{-3} \\ \overbrace{f(1,2)}^{-3}\end{aligned}\right\}",
+        )
+
+    def test_unsupported_math_and_saved_quotes_are_preview_safe(self):
+        """Escape raw TeX, keep uncertainty and prefer a verified short quote."""
+        node = {"id": "n1", "status": "unrepresentable", "raw": r"\input{x} ≠ ⟦y⟧"}
+        tex = rendering.math_tex(node)
+        self.assertIn(r"\textbackslash{}input\{x\}", tex)
+        self.assertIn(r"}\neq\text{ [[y]]]", tex)
+        self.assertEqual(rendering.math_tex({"status": "illegible"}, "tr"), r"\text{[okunamadı]}")
+        note = {
+            "kind": "suggestion",
+            "target": {"node": "n1", "quote": "x ≠ y", "tex": r"\text{⟦illegible⟧}"},
+            "text": "Check",
+        }
+        self.assertIn(r"$\text{x }\neq\text{ y}$", rendering._note(note, {"math": node}, "en"))
+        note["status"] = "stale"
+        self.assertIn(r"$\text{[illegible]}$", rendering._note(note, {"math": node}, "en"))
+
+    def test_legacy_proofreading_requires_exact_old_output(self):
+        """Keep saved edits across an upgrade only for a matching source and review."""
+        node = {"id": "n1", "status": "illegible"}
+        block = {"id": "b01", "type": "equation", "math": node}
+        note = {"kind": "suggestion", "target": {"node": "n1", "block": "b01"}, "text": "Check"}
+        self.record([block], notes=[note])
+        correction = {
+            "page": PAGE,
+            "block": "b01",
+            "before": "$$\n\\text{⟦illegible⟧}\n$$",
+            "after": "$x$",
+            "review": {
+                "before": [r"> **AI suggestion** · $\text{⟦illegible⟧}$: Check"],
+                "after": [],
+            },
+        }
+        path = self.root / "edits.json"
+        write_json(path, [correction])
+        rendering.render(self.root, self.course, "en", proofreading=path)
+        self.render("en")
+        self.assertIn("$x$", self.notes.read_text(encoding="utf8"))
+
+        correction["after"] = correction["before"]
+        write_json(path, [correction])
+        rendering.render(self.root, self.course, "en", proofreading=path)
+        current = self.notes.read_text(encoding="utf8")
+        self.assertIn(r"\text{[illegible]}", current)
+        self.assertNotIn("AI suggestion", current)
+
+        note["text"] = "Changed"
+        self.record([block], notes=[note])
+        self.assertTrue(self.render("en")["warnings"])
+        self.assertIn("Changed", self.notes.read_text(encoding="utf8"))
+
     def test_adjacent_inline_equations_keep_separate_delimiters(self):
         parts = [{"t": "math", "math": {"sym": symbol}} for symbol in ("x", "y")]
         self.assertEqual(rendering._parts(parts, "tr"), "$x$ $y$")

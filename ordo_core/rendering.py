@@ -6,6 +6,7 @@ last render, the new output goes to notes.new.md instead.
 
 import hashlib
 import re
+import unicodedata
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote
 
@@ -95,6 +96,11 @@ SYMBOL_TEX = {
     "′": "'",
     "″": "''",
     "‴": "'''",
+}
+TEXT_MATH = {key: SYMBOL_TEX[key] for key in "≠≤≥∞π−"} | {
+    "²": "{}^{2}",
+    "₁": "{}_{1}",
+    "₂": "{}_{2}",
 }
 PRIMES = {"'", "′", "″", "‴"}
 
@@ -213,13 +219,13 @@ def _tex_text(text, table):
     return "".join(specials.get(char, char) for char in _single_line(text))
 
 
-def _missing_text(unit, lang, escape):
-    """Return the ⟦...⟧ marker for an illegible or unrepresentable unit."""
+def _missing_text(unit, lang, escape, *, delimiters="⟦⟧"):
+    """Mark an illegible or unrepresentable unit with context-safe delimiters."""
     status = unit["status"]
     label = LABELS[lang][status]
     if status == "unrepresentable":
         label += ": " + escape(unit["raw"])
-    return "⟦" + label + "⟧"
+    return delimiters[0] + label + delimiters[1]
 
 
 def _tex_join(values):
@@ -238,7 +244,63 @@ def math_tex(node, ui_lang="en", *, table=False):
     return _math_tex(node, ui_lang, table)
 
 
-def _math_tex(node, lang, table, parent_struck=False):
+def _math_text(value, table):
+    """Keep raw descriptions inert and move math-only characters out of text mode."""
+    text = _tex_text(value, table).replace("⟦", "[[").replace("⟧", "]]")
+    return r"\text{" + _text_symbols(text) + "}"
+
+
+def _text_symbols(text):
+    """Switch to math for fixed symbols unsupported by KaTeX in text mode."""
+    return "".join("}" + TEXT_MATH[c] + r"\text{" if c in TEXT_MATH else c for c in text)
+
+
+def _environment(name, rows):
+    """Keep TeX row breaks on one physical line, including inside Markdown tables."""
+    body = r" \\ ".join(" & ".join(row) for row in rows)
+    return rf"\begin{{{name}}}{body}\end{{{name}}}"
+
+
+def _accent(mark, body):
+    """Span the full operand, including both endpoints of a directed segment."""
+    command = "overrightarrow" if mark == "vector" else "widehat"
+    return rf"\{command}{{{body}}}"
+
+
+def _symbol_tex(symbol, table, *, legacy):
+    """Map trusted symbols and escape literal names, including unknown TeX commands."""
+    if table and symbol == "|":
+        return r"\vert"
+    if not legacy and symbol == r"\quad":
+        # Historical readers encoded spacing as a symbol before printed labels.
+        return r"\quad"
+    if not legacy and len(symbol) == 1 and "①" <= symbol <= "⑳":
+        return r"\text{\textcircled{" + str(int(unicodedata.numeric(symbol))) + "}}"
+    if not legacy and symbol in {"⏟", "⏞"}:
+        # An isolated brace has no recorded span. Keep it visible without guessing one.
+        return r"\underbrace{\phantom{x}}" if symbol == "⏟" else r"\overbrace{\phantom{x}}"
+    if not legacy and symbol == "⁻¹":
+        return "^{-1}"
+    if (
+        not legacy
+        and len(base := unicodedata.normalize("NFD", symbol)) == 2
+        and base[1] in "⃗̂"
+        and (base[0].isalpha() or base[0] == "∇")
+    ):
+        return _accent(
+            "vector" if base[1] == "⃗" else "hat", _symbol_tex(base[0], table, legacy=False)
+        )
+    if symbol in SYMBOL_TEX:
+        return SYMBOL_TEX[symbol]
+    if len(symbol) == 1:
+        return TEX_SPECIAL.get(symbol, symbol)
+
+    # A multi-letter symbol, such as an unknown function name, is set upright.
+    escaped = _tex_text(symbol, table)
+    return rf"\mathrm{{{escaped}}}"
+
+
+def _math_tex(node, lang, table, parent_struck=False, *, legacy=False):
     r"""Render a math node as TeX.
 
     parent_struck is true inside a struck node, so that \cancel is not nested.
@@ -246,7 +308,8 @@ def _math_tex(node, lang, table, parent_struck=False):
     struck = node.get("struck", False)
 
     def child(value):
-        return _math_tex(value, lang, table, parent_struck or struck)
+        """Propagate the enclosing strike and output format."""
+        return _math_tex(value, lang, table, parent_struck or struck, legacy=legacy)
 
     status = node.get("status")
     if status == "uncertain":
@@ -258,21 +321,62 @@ def _math_tex(node, lang, table, parent_struck=False):
             pieces.extend((separator, child(option)))
         body = "⟦" + _tex_join(pieces) + "⟧"
     elif status in {"illegible", "unrepresentable"}:
-        body = r"\text{" + _missing_text(node, lang, lambda value: _tex_text(value, table)) + "}"
-    elif "sym" in node:
-        symbol = node["sym"]
-        if table and symbol == "|":
-            body = r"\vert"
-        elif symbol in SYMBOL_TEX:
-            body = SYMBOL_TEX[symbol]
-        elif len(symbol) == 1:
-            body = TEX_SPECIAL.get(symbol, symbol)
+        if legacy:
+            body = (
+                r"\text{" + _missing_text(node, lang, lambda value: _tex_text(value, table)) + "}"
+            )
         else:
-            # A multi-letter symbol, such as an unknown function name, is set upright.
-            escaped = _tex_text(symbol, table)
-            body = rf"\mathrm{{{escaped}}}"
+            body = _math_text(_missing_text(node, lang, str, delimiters="[]"), table)
+    elif "text" in node:
+        body = _math_text(node["text"], table)
+    elif "sym" in node:
+        body = _symbol_tex(node["sym"], table, legacy=legacy)
     elif "row" in node:
-        body = _tex_join(child(item) for item in node["row"])
+        pieces = []
+        for item in node["row"]:
+            if not legacy and pieces and item.get("sym") in {"⃗", "̂"} and not item.get("struck"):
+                pieces[-1] = _accent("vector" if item["sym"] == "⃗" else "hat", pieces[-1])
+            else:
+                pieces.append(child(item))
+        body = _tex_join(pieces)
+    elif "cases" in node:
+        body = _environment(
+            "cases",
+            (
+                [child(branch[key]) for key in ("value", "condition") if key in branch]
+                for branch in node["cases"]
+            ),
+        )
+    elif "matrix" in node or "determinant" in node:
+        if "matrix" in node:
+            grid = node["matrix"]
+            environment = {
+                "none": "matrix",
+                "round": "pmatrix",
+                "square": "bmatrix",
+                "curly": "Bmatrix",
+            }[grid["delimiter"]]
+        else:
+            grid = node["determinant"]
+            environment = "vmatrix"
+        body = _environment(environment, ([child(cell) for cell in row] for row in grid["rows"]))
+    elif "group" in node:
+        group = node["group"]
+        lines = _environment("aligned", ([child(line)] for line in group["lines"]))
+        body = (
+            r"\left\{" + lines + r"\right."
+            if group["side"] == "left"
+            else r"\left." + lines + r"\right\}"
+        )
+    elif "vector" in node or "hat" in node:
+        mark = "vector" if "vector" in node else "hat"
+        body = _accent(mark, child(node[mark]["body"]))
+    elif "underbrace" in node or "overbrace" in node:
+        mark, operator = ("underbrace", "_") if "underbrace" in node else ("overbrace", "^")
+        brace = node[mark]
+        value = child(brace["body"])
+        label = child(brace["label"])
+        body = rf"\{mark}{{{value}}}{operator}{{{label}}}"
     elif "sup" in node or "sub" in node:
         key = "sup" if "sup" in node else "sub"
         script = node[key]
@@ -308,7 +412,7 @@ def _strike(text):
     return text[:start] + "~~" + visible + "~~" + text[end:]
 
 
-def _parts(parts, lang, *, table=False, struck=False):
+def _parts(parts, lang, *, table=False, struck=False, legacy=False):
     """Render inline parts as Markdown, joining adjacent struck text into one strikethrough."""
     # Text is collected in runs with the same strike state; each run becomes one chunk.
     chunks = []
@@ -317,7 +421,7 @@ def _parts(parts, lang, *, table=False, struck=False):
     previous_math = False
     for part in parts:
         if part["t"] == "math":
-            tex = _math_tex(part["math"], lang, table, parent_struck=struck)
+            tex = _math_tex(part["math"], lang, table, parent_struck=struck, legacy=legacy)
             value = "$" + (r"\cancel{" + tex + "}" if struck else tex) + "$"
             part_struck = False
         else:
@@ -395,7 +499,7 @@ def _localized_review(quotes, lang):
     return localized
 
 
-def _note(note, block, lang):
+def _note(note, block, lang, *, legacy=False):
     """Render an academic note as a block quote that cites its target node or quote."""
     from .proposal import block_math_nodes
 
@@ -410,9 +514,28 @@ def _note(note, block, lang):
             node = next((item for item, _ in nodes if item.get("id") == target["node"]), None)
             if node is None and target.get("path"):
                 node = next((item for item, path in nodes if path == target["path"]), None)
-        tex = math_tex(node, lang) if node is not None else target.get("tex")
+        tex = _math_tex(node, lang, False, legacy=legacy) if node is not None else target.get("tex")
+        if (
+            not legacy
+            and node
+            and target.get("quote")
+            and any(
+                item.get("status") == "unrepresentable"
+                for item, _ in block_math_nodes({"math": node})
+            )
+        ):
+            tex = None
+        if not legacy and node is None and tex:
+            # Stale targets can hold a pre-upgrade marker without a live node.
+            tex = re.sub(
+                r"\\text\{⟦(.*?)⟧\}", lambda m: r"\text{[" + _text_symbols(m[1]) + "]}", tex
+            )
         if not tex and target.get("quote"):
-            tex = r"\text{" + _tex_text(target["quote"], False) + "}"
+            tex = (
+                r"\text{" + _tex_text(target["quote"], False) + "}"
+                if legacy
+                else _math_text(target["quote"], False)
+            )
         quotation = f"${tex}$" if tex else ""
     else:
         quotation = _markdown(target.get("quote", ""))
@@ -444,6 +567,7 @@ class _MarkdownRenderer:
         self.labels = LABELS[lang]
         # Verification result for each (path, digest): None when the source is intact.
         self.source_errors = {}
+        self.asset_links = {}
         self.proofreading = proofreading or {}
         self.applied_proofreading = set()
         self.summary = {
@@ -539,14 +663,20 @@ class _MarkdownRenderer:
             review_correction = correction.get("review") if correction else None
             if (
                 correction
-                and rendered == correction["before"]
                 and reason is None
-                and (
-                    review_correction is None
-                    or block_notes == _localized_review(review_correction["before"], self.lang)
+                and self._matches_correction(
+                    correction,
+                    rendered,
+                    block_notes,
+                    block,
+                    note_blocks.get(block_id, []),
+                    source,
+                    location,
                 )
             ):
-                rendered = correction["after"]
+                # A review-only edit must not restore the older math formatting.
+                if correction["before"] != correction["after"]:
+                    rendered = correction["after"]
                 if review_correction is not None:
                     block_notes = _localized_review(review_correction["after"], self.lang)
                 resolved_questions.update(correction.get("resolved_questions", []))
@@ -623,7 +753,26 @@ class _MarkdownRenderer:
                 previous_list = False
         return sections
 
-    def block(self, block, source, location):
+    def _matches_correction(self, correction, rendered, notes, block, originals, source, location):
+        """Match a whole block and its reviews against one consistent renderer version."""
+        review = correction.get("review")
+        expected = _localized_review(review["before"], self.lang) if review else None
+
+        def matches(text, quotes):
+            """Require exact equality even for pre-upgrade corrections."""
+            return text == correction["before"] and (expected is None or expected == quotes)
+
+        if matches(rendered, notes):
+            return True
+
+        # Reconstruct old output from the current tree, never rewrite a user's before/after.
+        if block["type"] == "figure" or block.get("status"):
+            return False
+        old_text = self.block(block, source, location, legacy=True)
+        old_notes = [_note(note, block, self.lang, legacy=True) for note in originals]
+        return matches(old_text, old_notes)
+
+    def block(self, block, source, location, *, legacy=False):
         """Render one block as Markdown."""
         block_type = block["type"]
         margin = block.get("placement") == "margin"
@@ -633,10 +782,15 @@ class _MarkdownRenderer:
             text = _missing_text(block, self.lang, _markdown)
             text = _strike(text) if struck else text
         elif block_type == "equation":
-            math = _math_tex(block["math"], self.lang, False, parent_struck=struck)
+            math = _math_tex(block["math"], self.lang, False, parent_struck=struck, legacy=legacy)
             if struck:
                 math = r"\cancel{" + math + "}"
-            text = f"${math}$" if margin else f"$$\n{math}\n$$"
+            label = block.get("label")
+            if margin:
+                text = "$" + math + "$" + (f" ({label})" if label else "")
+            else:
+                tag = rf"\tag{{{label}}}" if label else ""
+                text = f"$$\n{math}{tag}\n$$"
         elif block_type == "figure":
             image = self.asset(block, source, location)
             caption = _line_start(_markdown(block["caption"]).strip())
@@ -644,9 +798,9 @@ class _MarkdownRenderer:
                 part for part in (image, _strike(caption) if struck else caption) if part
             )
         elif block_type == "table":
-            text = self.table(block, source, location)
+            text = self.table(block, source, location, legacy=legacy)
         else:
-            text = _parts(block["parts"], self.lang, struck=struck)
+            text = _parts(block["parts"], self.lang, struck=struck, legacy=legacy)
 
         # A margin note is a labeled block quote; headings start at level 3 under the page.
         if margin:
@@ -657,7 +811,7 @@ class _MarkdownRenderer:
             text = _heading(text, min(block.get("level", 1) + 2, 6))
         return text
 
-    def table(self, block, source, location):
+    def table(self, block, source, location, *, legacy=False):
         """Render a table block.
 
         A table with one header row and no merged cells becomes a GFM table. Any other table becomes
@@ -675,21 +829,25 @@ class _MarkdownRenderer:
             lines = []
             for row in rows:
                 cells = [
-                    _parts(cell["parts"], self.lang, table=True, struck=struck)
+                    _parts(cell["parts"], self.lang, table=True, struck=struck, legacy=legacy)
                     for cell in row["cells"]
                 ]
                 lines.append("| " + " | ".join(cells) + " |")
             lines.insert(1, "| " + " | ".join(["---"] * block["columns"]) + " |")
             return "\n".join(lines)
 
-        image = self.asset(block, source, location)
+        # A second pass for old corrections must not export or report the same asset twice.
+        key = location["page_id"], block["id"]
+        if key not in self.asset_links:
+            self.asset_links[key] = self.asset(block, source, location)
+        image = self.asset_links[key]
         lines = []
         labels = self.labels
         for row_no, row in enumerate(rows, 1):
             for cell in row["cells"]:
                 row_range = _range(row_no, cell.get("rowspan", 1))
                 col_range = _range(cell["col"], cell.get("colspan", 1))
-                content = _parts(cell["parts"], self.lang, table=True, struck=struck)
+                content = _parts(cell["parts"], self.lang, table=True, struck=struck, legacy=legacy)
                 if not cell["parts"]:
                     content = f"⟦{labels['empty']}⟧"
                 lines.append(

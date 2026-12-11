@@ -17,10 +17,19 @@ REVISION = "ordo.proposal.revision/0.1"
 REVIEW = "ordo.proposal.review/0.1"
 # Statuses of a mark that has no transcription.
 FAILED = {"illegible", "unrepresentable"}
-# Child fields of each math node type; row and sym hold their values directly.
+# Fixed children are listed in reading order. Lists and grids have their own traversal.
 MATH_FIELDS = {
     "row": (),
     "sym": (),
+    "text": (),
+    "cases": (),
+    "matrix": (),
+    "determinant": (),
+    "group": (),
+    "vector": ("body",),
+    "hat": ("body",),
+    "underbrace": ("body", "label"),
+    "overbrace": ("body", "label"),
     "sup": ("base", "exp"),
     "sub": ("base", "idx"),
     "frac": ("num", "den"),
@@ -94,16 +103,32 @@ def block_math_nodes(block):
     """Yield every math node of a block with its stable path, in reading order."""
 
     def nodes(node, path):
+        """Visit addressable children in source order, independent of JSON key order."""
         yield node, path
         for index, item in enumerate(node.get("row", [])):
             yield from nodes(item, f"{path}/row/{index}")
-        for field in ("sup", "sub", "frac", "sqrt"):
+        for index, branch in enumerate(node.get("cases", [])):
+            for name in ("value", "condition"):
+                if name in branch:
+                    yield from nodes(branch[name], f"{path}/cases/{index}/{name}")
+
+        for index, line in enumerate(node.get("group", {}).get("lines", [])):
+            yield from nodes(line, f"{path}/group/lines/{index}")
+
+        if "matrix" in node or "determinant" in node:
+            grid = "matrix" if "matrix" in node else "determinant"
+            for i, row in enumerate(node[grid]["rows"]):
+                for j, cell in enumerate(row):
+                    yield from nodes(cell, f"{path}/{grid}/rows/{i}/{j}")
+
+        for field in MATH_FIELDS:
             if field in node:
                 for name in (*MATH_FIELDS[field], *(("deg",) if field == "sqrt" else ())):
                     if name in node[field]:
                         yield from nodes(node[field][name], f"{path}/{field}/{name}")
 
     def parts(items, path):
+        """Visit inline math in a block or cell."""
         for index, part in enumerate(items):
             if part["t"] == "math":
                 yield from nodes(part["math"], f"{path}/{index}/math")
@@ -123,7 +148,8 @@ class Validator:
     refs, lines, line_view_boxes, and blocks, so that later fields can be checked against them.
     """
 
-    def __init__(self, task, view, page, lang):
+    def __init__(self, task, view, page, lang, *, accepted=False):
+        self.accepted = accepted
         self.task = task
         self.view = view
         self.page = page or {}
@@ -377,8 +403,48 @@ class Validator:
         field = content[0]
         value = node[field]
         field_path = f"{path}.{field}"
-        if field == "sym":
+        if field in {"sym", "text"}:
             self.string(value, field_path)
+            if not self.accepted and field == "sym" and value == r"\quad":
+                self.fail(
+                    field_path,
+                    "Denklem numarası için label kullanın veya boşluğu kaldırın",
+                    "Use equation label for a printed number or omit spacing",
+                )
+        elif field == "cases":
+            for index, branch in enumerate(self.array(value, field_path, nonempty=True)):
+                branch_path = f"{field_path}[{index}]"
+                self.object(branch, branch_path, {"value", "condition"}, ("value",))
+                for name, child in branch.items():
+                    self.math(child, f"{branch_path}.{name}", refs, alternative=alternative)
+        elif field in {"matrix", "determinant"}:
+            keys = ("rows", "delimiter") if field == "matrix" else ("rows",)
+            self.object(value, field_path, keys, keys)
+            if field == "matrix":
+                self.choice(
+                    value["delimiter"],
+                    f"{field_path}.delimiter",
+                    {"round", "square", "none", "curly"},
+                )
+
+            rows_path = f"{field_path}.rows"
+            rows = self.array(value["rows"], rows_path, nonempty=True)
+            width = len(rows) if field == "determinant" else None
+            for i, row in enumerate(rows):
+                row_path = f"{rows_path}[{i}]"
+                self.array(row, row_path, nonempty=True)
+                if width is None:
+                    width = len(row)
+                if len(row) != width:
+                    self.fail(row_path, f"{width} hücre gerekli", f"expected {width} cells")
+                for j, cell in enumerate(row):
+                    self.math(cell, f"{row_path}[{j}]", refs, alternative=alternative)
+        elif field == "group":
+            self.object(value, field_path, {"side", "lines"}, ("side", "lines"))
+            self.choice(value["side"], f"{field_path}.side", {"left", "right"})
+            lines = self.array(value["lines"], f"{field_path}.lines", nonempty=True)
+            for i, line in enumerate(lines):
+                self.math(line, f"{field_path}.lines[{i}]", refs, alternative=alternative)
         elif field == "row":
             for index, child in enumerate(self.array(value, field_path, nonempty=True)):
                 self.math(child, f"{field_path}[{index}]", refs, alternative=alternative)
@@ -564,13 +630,24 @@ class Validator:
         # First accept any block field, then the fields of this type. A block with a
         # failed status has no content but keeps its list level and marker.
         union = {key for fields in contents.values() for key in fields}
-        self.object(block, path, common | union | {"status", "raw"}, required)
+        self.object(block, path, common | union | {"status", "raw", "label"}, required)
         kind = self.choice(block["type"], f"{path}.type", BLOCK_TYPES)
         status_fields = self.status_fields(block, path, FAILED)
         if status_fields:
             structural = set(contents[kind]) & {"level", "marker"}
             self.object(block, path, common | status_fields | structural)
         else:
+            if kind == "equation":
+                common.add("label")
+                if "label" in block:
+                    label = self.string(block["label"], f"{path}.label")
+                    if not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*[A-Za-z]?", label):
+                        self.fail(
+                            f"{path}.label",
+                            "Parantezsiz 3, 4a veya 2.1 gibi bir etiket gerekli",
+                            "Use a label like 3, 4a or 2.1 without parentheses",
+                        )
+
             self.object(block, path, common | set(contents[kind]), contents[kind])
 
         ref = replacement if replacement is not None else self.ref(block["ref"], f"{path}.ref")
