@@ -3,10 +3,12 @@
 Run `ingest` to register source pages and `prepare --pages <page-id>` to create a reading task. Use the task's run ID, task ID, page ID, and role with `submit`:
 
 ```sh
-python ordo.py submit --course /path/to/course --run <run-id> --task <task-id> --page <page-id> --role reader --file /path/to/ordo/drafts/<run-id>-<task-id>.json
+python ordo.py submit --course /path/to/course --run <run-id> --task <task-id> --page <page-id> --role reader --file /path/to/ordo/<draft_dir>/proposal.json
 ```
 
-Role agents write proposals to the repository's `drafts/` folder, which git ignores, and pass the absolute path. Without `--file`, `submit` reads the proposal from standard input. Prefer `--file`: Windows PowerShell 5.1 pipes text to programs as ASCII and silently replaces characters such as `ü`, `ı`, and `∫` with `?`.
+Create the task's `draft_dir` under the repository root. Keep helper files and `proposal.json` in this directory and pass the absolute proposal path. Without `--file`, `submit` reads the proposal from standard input. Prefer `--file`: Windows PowerShell 5.1 pipes text to programs as ASCII and silently replaces characters such as `ü`, `ı`, and `∫` with `?`.
+
+For new academic reviews, include `seen` with the task's relative view path and any inspected crop paths. Submit `image_code` as the six-digit string printed below the page, including leading zeros. These fields apply even when both `notes` and `transcription_doubts` are empty. Write `questions[].text` and `transcription_doubts[].reason` in the task's `context.ui_lang`, preserving original quotations.
 
 A reader proposal uses one line record per physical line and one block per logical unit. Here is a minimal paragraph example. Replace the view path and pixel coordinates with values from the task and its source image.
 

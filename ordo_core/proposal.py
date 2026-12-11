@@ -7,6 +7,7 @@ with the JSON path of the problem, so the agent can correct its file and submit 
 import json
 import re
 from copy import deepcopy
+from hashlib import sha256
 
 from .common import Error
 from .sources import frame_box
@@ -758,10 +759,29 @@ class Validator:
         self.object(
             proposal,
             "",
-            {"schema", "base", "notes", "transcription_doubts", "view", "seen"},
+            {"schema", "base", "notes", "transcription_doubts", "view", "seen", "image_code"},
             ("schema", "base", "notes", "transcription_doubts"),
         )
         self.base(proposal["base"])
+
+        # Only reviews accepted before the visual check may lack a declared view.
+        expected = self.view.get("code_sha256")
+        if expected or not self.accepted:
+            seen = self.array(proposal.get("seen"), "seen", nonempty=True)
+            if self.task["view"] not in seen:
+                self.fail("seen", "Görev görüntüsünü ekleyin", "Include the task view path")
+        if expected:
+            code = proposal.get("image_code")
+            if (
+                not isinstance(code, str)
+                or not re.fullmatch("[0-9]{6}", code)
+                or sha256(code.encode()).hexdigest() != expected
+            ):
+                self.fail(
+                    "image_code",
+                    "Görüntünün altındaki ORDO kodunu altı haneli metin olarak girin",
+                    "Read the six-digit ORDO code below the task image and submit it as a string",
+                )
 
         # Notes target committed blocks. A note may replace (supersede) a stale note.
         self.blocks = {block["id"]: block for block in self.page.get("blocks", [])}

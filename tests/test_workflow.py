@@ -10,6 +10,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
+from ordo_core.sources import _review_image
+
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = Path(__file__).with_name("fixtures") / "transcription.json"
 
@@ -55,6 +57,21 @@ class WorkflowTest(unittest.TestCase):
     def tasks(self, prepared):
         """Read the task files created by a prepare result."""
         return [self.read_json(path) for path in prepared["tasks"]]
+
+    def image_code(self, task):
+        """Read six digit cells from the generated PNG, using the same font as the CLI."""
+        sample = Image.new("RGB", (1, 1))
+        digits = {}
+        for digit in "0123456789":
+            strip = _review_image(sample, digit * 6)
+            digits[strip.crop((108, 1, 144, 49)).tobytes()] = digit
+
+        with Image.open(self.course / task["view"]) as image:
+            self.assertEqual(list(image.size), task["view_size"])
+            return "".join(
+                digits[image.crop((x, image.height - 48, x + 36, image.height)).tobytes()]
+                for x in range(108, 324, 36)
+            )
 
     def task_args(self, task):
         """Return the --run, --task, and --page arguments for a task."""
@@ -156,7 +173,11 @@ class WorkflowTest(unittest.TestCase):
         self.assertIsNone(review_task["context"]["previous"])
         self.assertIsNone(review_task["context"]["next"])
         review = examples("review")[0]
-        review["base"] = review_task["base"]
+        review.update(
+            base=review_task["base"],
+            seen=[review_task["view"], crop["path"]],
+            image_code=self.image_code(review_task),
+        )
         self.cli(
             "submit",
             "--task",
@@ -180,6 +201,8 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn("**Academic review:** Done", md)
         self.assertIn("ders.png", md)
         self.assertEqual(len(list((self.course / f"pages/{page}.readings").glob("r*.json"))), 2)
+        evidence = self.read_json(f"pages/{page}.readings/r2.json")["header"]["seen"]
+        self.assertEqual([item["path"] for item in evidence], review["seen"])
 
     def test_mixed_run_evidence_membership_and_review_neighbors(self):
         with Image.new("RGB", (96, 70), "white") as image:
@@ -196,6 +219,10 @@ class WorkflowTest(unittest.TestCase):
         # Deliberately start and submit the mixed tasks opposite to delivery order.
         batch = self.cli("prepare", "--pages", f"{last},{pdf}")
         tail, middle = self.tasks(batch)
+        self.assertNotEqual(tail["draft_dir"], middle["draft_dir"])
+        self.assertEqual(Path(middle["draft_dir"]).parent, Path("drafts"))
+        self.assertIn(middle["draft_dir"], middle["instructions"])
+        self.assertIn("questions[].text in English", middle["instructions"])
         self.assertEqual({tail["page_id"], middle["page_id"]}, {pdf, last})
         self.assertNotEqual(tail["view"], middle["view"])
         self.assertTrue(all((self.course / task["view"]).is_file() for task in (tail, middle)))
@@ -380,16 +407,21 @@ class WorkflowTest(unittest.TestCase):
 
     def test_cancelled_targeted_reread_does_not_spend_round(self):
         page = self.photo()
+        self.cli("ingest", "--ui-lang", "tr")
 
         # Read two lines, then review the page with a doubt about the second.
         prep = self.cli("prepare", "--pages", page)
         run = prep["run_id"]
         (task,) = self.tasks(prep)
+        self.assertEqual(task["context"]["ui_lang"], "tr")
+        self.assertIn("questions[].text in Turkish", task["instructions"])
         self.submit(task, self.paragraphs(task, "İlk satır", "Şüpheli satır"))
         self.cli("commit", "--run", run)
         (review,) = self.tasks(
             self.cli("prepare", "--run", run, "--pages", page, "--role", "academic_review")
         )
+        self.assertIn("transcription_doubts[].reason in Turkish", review["instructions"])
+        self.assertIn(review["draft_dir"], review["instructions"])
         doubt = {
             "target": {"block": "b02", "line": "l02"},
             "reason": "İkinci satırdaki işaret belirsiz.",
@@ -398,6 +430,8 @@ class WorkflowTest(unittest.TestCase):
             review,
             {
                 "schema": "ordo.proposal.review/0.1",
+                "seen": [review["view"]],
+                "image_code": self.image_code(review),
                 "base": review["base"],
                 "notes": [],
                 "transcription_doubts": [doubt],
@@ -408,6 +442,8 @@ class WorkflowTest(unittest.TestCase):
         # The reread covers only the disputed block and line. Commit closes it unanswered.
         args = ("--run", run, "--pages", page, "--reread")
         (cancelled,) = self.tasks(self.cli("prepare", *args))
+        self.assertIn("questions[].text in Turkish", cancelled["instructions"])
+        self.assertIn(cancelled["draft_dir"], cancelled["instructions"])
         self.assertEqual([block["id"] for block in cancelled["blocks"]], ["b02"])
         self.assertEqual([line["id"] for line in cancelled["lines"]], ["l02"])
         self.assertIn("algebraic inference", cancelled["instructions"].lower())

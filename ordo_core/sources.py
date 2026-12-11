@@ -11,6 +11,7 @@ import json
 import math
 import os
 import re
+import secrets
 import stat
 from contextlib import closing, contextmanager
 from ctypes import c_double
@@ -21,7 +22,7 @@ from pathlib import Path
 
 import pypdfium2 as pdfium
 import pypdfium2.raw as pdfium_c
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image, ImageDraw, ImageOps, UnidentifiedImageError
 
 from .common import Error, atomic_write, safe
 
@@ -750,7 +751,22 @@ def _pdf_frame(root, source, path, lang):
     return image, digest, version, warnings
 
 
-def make_view(root, course, page_id, run_id, *, limit=VIEW_LIMIT):
+def _review_image(view, code):
+    """Append a visual check below the source without covering or moving any page pixels."""
+    footer = Image.new("RGB", (112, 16), "#18334a")
+    draw = ImageDraw.Draw(footer)
+    draw.text((4, 2), "ORDO", fill="white")
+    for index, digit in enumerate(code):
+        draw.text((38 + index * 12, 2), digit, fill="white")
+
+    footer = footer.resize((336, 48), Image.Resampling.NEAREST)
+    image = Image.new("RGB", (max(view.width, footer.width), view.height + footer.height), "white")
+    image.paste(view)
+    image.paste(footer, (0, view.height))
+    return image
+
+
+def make_view(root, course, page_id, run_id, *, limit=VIEW_LIMIT, review_task=None):
     """Write the working image of a page for a run and return its view record.
 
     The record holds the frame size and the scale between view and frame, which frame_box uses to
@@ -770,13 +786,21 @@ def make_view(root, course, page_id, run_id, *, limit=VIEW_LIMIT):
 
     view, _ = _fit(image, min(limit, VIEW_LIMIT))
     relative = f"work/{run_id}/view/{page_id}.png"
-    digest = _write_png(safe(root, relative), view)
+    output = view
+    if review_task:
+        # Keep the reader's view intact so its crops can still be traced to that image.
+        code = f"{secrets.randbelow(1_000_000):06d}"
+        extra.update(reader_view=relative, code_sha256=sha256(code.encode()).hexdigest())
+        relative = f"work/{run_id}/view/{page_id}-{review_task}.png"
+        output = _review_image(view, code)
+        extra["content_size"] = list(view.size)
+    digest = _write_png(safe(root, relative), output)
     return {
         "path": relative,
         "page_id": page_id,
         "of": source_id,
-        "width": view.width,
-        "height": view.height,
+        "width": output.width,
+        "height": output.height,
         "frame_width": image.width,
         "frame_height": image.height,
         "rot": source["rot"],
@@ -839,8 +863,9 @@ def _box_values(box, width, height, path, lang):
 def _map_edges(edges, view):
     """Map view edges to frame pixels, rounding outward, and return [x, y, w, h]."""
     left, top, right, bottom = edges
-    scale_x = Fraction(view["frame_width"], view["width"])
-    scale_y = Fraction(view["frame_height"], view["height"])
+    width, height = view.get("content_size", (view["width"], view["height"]))
+    scale_x = Fraction(view["frame_width"], width)
+    scale_y = Fraction(view["frame_height"], height)
     x = math.floor(left * scale_x)
     y = math.floor(top * scale_y)
     return [x, y, math.ceil(right * scale_x) - x, math.ceil(bottom * scale_y) - y]
@@ -848,7 +873,8 @@ def _map_edges(edges, view):
 
 def frame_box(box, view, *, path="box", lang="en"):
     """Convert a box from working-image pixels to frame pixels."""
-    x, y, width, height = _box_values(box, view["width"], view["height"], path, lang)
+    content_size = view.get("content_size", (view["width"], view["height"]))
+    x, y, width, height = _box_values(box, *content_size, path, lang)
     return _map_edges((x, y, x + width, y + height), view)
 
 

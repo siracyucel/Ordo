@@ -6,6 +6,7 @@ instructions text built from the constants below.
 
 import json
 import re
+import uuid
 from datetime import datetime
 
 from . import sources
@@ -41,6 +42,9 @@ REREAD = """Re-examine only the supplied open doubts using the image and crops. 
 ordo.proposal.revision/0.1 with the supplied base, view, seen, and one confirm or replace_block per doubt.
 Preserve unresolved uncertainty and use questions for the reader. Keep the permanent target_block and omit block.ref."""
 REVIEW = """Compare the committed page with its image and existing crops, using only this course's context.
+Open the full view. Read the six digits beside ORDO below the page into image_code as a string, including leading zeros.
+Exclude that strip from the comparison. List the exact view path and inspected crop paths in seen.
+If you cannot inspect the page or read the code, report failed. Never guess the code.
 Check the current page and context.previous/context.next before reporting a missing assumption or step.
 The neighboring blocks are committed readings in source order. Use their page_id and source_id to identify
 the continuation. Consider the same example only; another exercise may use different assumptions.
@@ -54,9 +58,9 @@ If the target contains an unsupported form, give a short, source-verified target
 Add a note only for a reasoned mathematical finding; otherwise submit no note. Do not restate a source spelling
 or reading already marked uncertain, and do not comment on style. Cite actual block/node/line targets in target,
 never in note text. Keep existing notes; supersedes may reference a stale note. Preserve the transcription."""
-SUBMIT = """Write the proposal as a UTF-8 JSON file at drafts/<run>-<task>.json in the repository that contains ordo.py
-and pass its absolute path with submit --file <path>; do not build the path from an environment variable such as %TEMP%. Avoid shell pipes, which can silently replace non-ASCII
-characters on Windows."""
+SUBMIT = """Create {draft_dir} relative to the repository containing ordo.py.
+Keep all helper scripts and temporary files inside that task directory. Write proposal.json there as UTF-8
+and pass its absolute path with submit --file <path>. Avoid %TEMP% and shell pipes on Windows."""
 RETURN = {
     "reader": """Return {status: submitted | needs_rotation | failed, proposal: accepted path, open_questions: count}.
 For failed include reason. Use only the supplied images and task. Allowed commands: crop and submit.""",
@@ -172,6 +176,7 @@ def prepare(root, course, args):
     busy = {e["page_id"] for _, _, e in open_tasks(root)}
     tasks, skipped, updates = [], [], {}
     for page in dict.fromkeys(args.pages.split(",")):
+        task_id = f"t{len(manifest['tasks']) + 1}"
         # Check that the page can get a task of this role; otherwise skip it.
         try:
             if page not in course["pages"] or args.run and page not in manifest["pages"]:
@@ -193,16 +198,26 @@ def prepare(root, course, args):
             if args.review:
                 updates[page] = args.review
                 continue
-            view = sources.make_view(root, course, page, run)
+            view = sources.make_view(
+                root,
+                course,
+                page,
+                run,
+                review_task=task_id if args.role == "academic_review" else None,
+            )
             warnings.extend(view.get("warnings", []))
         except (Error, OSError) as exc:
             skipped.append({"page_id": page, "message": str(exc)})
             continue
 
         viewpath = view["path"]
-        task_id = f"t{len(manifest['tasks']) + 1}"
         path = f"work/{run}/tasks/{task_id}.json"
-        context = {"label": course["label"], "description": course.get("description", "")}
+        lang = course["ui_lang"]
+        context = {
+            "label": course["label"],
+            "description": course.get("description", ""),
+            "ui_lang": lang,
+        }
         # Rereads and reviews can use the crops that readers made for this page in this run.
         crops = []
         if args.reread or args.role == "academic_review":
@@ -218,6 +233,7 @@ def prepare(root, course, args):
 
         task = dict(
             task_id=task_id,
+            draft_dir=f"drafts/{run}-{task_id}-{uuid.uuid4().hex}",
             role=args.role,
             page_id=page,
             run_id=run,
@@ -250,7 +266,13 @@ def prepare(root, course, args):
         if record:
             task["base"] = {"page_id": page, "readings": record["readings"]}
         task["view_size"] = [view["width"], view["height"]]
-        task["instructions"] = "\n".join((instruction, SUBMIT, RETURN[args.role]))
+        language = "Turkish" if lang == "tr" else "English"
+        field = "questions[].text" if args.role == "reader" else "transcription_doubts[].reason"
+        language_rule = f"Write {field} in {language}. Preserve the source language in quotations and transcriptions."
+        submit_rule = SUBMIT.format(draft_dir=task["draft_dir"])
+        task["instructions"] = "\n".join(
+            (instruction, language_rule, submit_rule, RETURN[args.role])
+        )
         write_json(safe(root, path), task)
 
         manifest["views"][viewpath] = view

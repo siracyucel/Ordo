@@ -94,6 +94,7 @@ def _view(manifest, task, lang):
 def _crop_records(root, manifest, task):
     """Return the crops the task may cite: earlier crops listed by prepare and its own."""
     crops = {}
+    reader_view = manifest["views"][task["view"]].get("reader_view", task["view"])
     current = task["task_id"]
     allowed = set(task["crops"])
     # Each task logs its crops in crops/<task>.jsonl.
@@ -107,7 +108,7 @@ def _crop_records(root, manifest, task):
             crop = json.loads(line)
             if (
                 crop["page_id"] == task["page_id"]
-                and crop["view"] == task["view"]
+                and crop["view"] == reader_view
                 and (task_id == current or crop["path"] in allowed)
             ):
                 crops[crop["path"]] = crop
@@ -146,7 +147,7 @@ def _validate(root, manifest, task, page, proposal, lang, *, accepted=False):
     _check_evidence(root, view, "view", lang)
 
     # Every image in seen must be the view or a crop this task may cite, and unchanged.
-    seen = proposal.get("seen", [view["path"]])
+    seen = proposal.get("seen", [] if task["role"] == "academic_review" else [view["path"]])
     crops = (
         _crop_records(root, manifest, task) if any(path != view["path"] for path in seen) else {}
     )

@@ -5,13 +5,14 @@ import unittest
 from copy import deepcopy
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from PIL import Image, ImageDraw
 
 from ordo_core.cli import execute, parser
 from ordo_core.common import Error, read_json
 from ordo_core.proposal import Validator, block_math_nodes
-from ordo_core.records import commit, submit
+from ordo_core.records import _validate, commit, submit
 
 FIXTURE = Path(__file__).with_name("fixtures") / "transcription.json"
 
@@ -42,7 +43,8 @@ class RecordsTest(unittest.TestCase):
 
     def prepare(self, *arguments):
         """Prepare a task for the page and return the task file."""
-        result = self.command("prepare", "--pages", self.page_id, *arguments)
+        with patch("ordo_core.sources.secrets.randbelow", return_value=1234):
+            result = self.command("prepare", "--pages", self.page_id, *arguments)
         return read_json(self.root / result["tasks"][0])
 
     def submit(self, task, proposal):
@@ -194,6 +196,8 @@ class RecordsTest(unittest.TestCase):
         review = self.prepare("--run", self.run, "--role", "academic_review")
         finding = {
             "schema": "ordo.proposal.review/0.1",
+            "seen": [review["view"]],
+            "image_code": "001234",
             "base": review["base"],
             "notes": [
                 {
@@ -298,6 +302,61 @@ class RecordsTest(unittest.TestCase):
         self.assertEqual(exponent["box"]["box"], [410, 434, 28, 36])
         self.assertNotIn("id", raw["proposal"]["blocks"][0])
 
+    def test_old_accepted_review_does_not_invent_image_evidence(self):
+        self.submit(self.reader, self.reading())
+        commit(self.root, self.run)
+        manifest = read_json(self.root / f"work/{self.run}/manifest.json")
+        page = self.page()
+        base = {"page_id": self.page_id, "readings": page["readings"]}
+        task = dict(self.reader, role="academic_review", base=base)
+        proposal = examples("review")[0]
+        proposal["base"] = base
+        args = (self.root, manifest, task, page, proposal, "en")
+
+        _, evidence = _validate(*args, accepted=True)
+        self.assertEqual(evidence, [])
+        with self.assertRaises(Error) as error:
+            _validate(*args)
+        self.assertEqual(error.exception.path, "seen")
+
+    def test_review_requires_current_image_even_without_findings(self):
+        self.submit(self.reader, self.reading())
+        commit(self.root, self.run)
+        review = self.prepare("--run", self.run, "--role", "academic_review")
+        proposal = {
+            "schema": "ordo.proposal.review/0.1",
+            "base": review["base"],
+            "notes": [],
+            "transcription_doubts": [],
+            "seen": [review["view"]],
+            "image_code": "001234",
+        }
+        for field, values in (
+            ("seen", [None, [], [self.reader["view"]]]),
+            ("image_code", [None, 1234, "1234", "001235"]),
+        ):
+            for value in values:
+                invalid = proposal.copy()
+                if value is None:
+                    del invalid[field]
+                else:
+                    invalid[field] = value
+                with self.subTest(field=field, value=value), self.assertRaises(Error) as error:
+                    self.submit(review, invalid)
+                self.assertEqual(error.exception.path, field)
+
+        with (
+            Image.open(self.root / self.reader["view"]) as page,
+            Image.open(self.root / review["view"]) as stamped,
+        ):
+            self.assertEqual(
+                stamped.crop((0, 0, *page.size)).tobytes(), page.convert("RGB").tobytes()
+            )
+
+        self.submit(review, proposal)
+        commit(self.root, self.run)
+        self.assertEqual(self.page()["checks"]["academic_review"], "done")
+
     def test_review_reread_preserves_old_notes_and_caps_rounds(self):
         self.submit(self.reader, self.reading())
         commit(self.root, self.run)
@@ -307,7 +366,7 @@ class RecordsTest(unittest.TestCase):
         # The review adds a note and a doubt, which opens a reread.
         review = self.prepare("--run", self.run, "--role", "academic_review")
         first = deepcopy(changes[0])
-        first["base"] = review["base"]
+        first.update(base=review["base"], seen=[review["view"]], image_code="001234")
         self.submit(review, first)
         commit(self.root, self.run)
         self.assertEqual(self.page()["open_doubts"][0]["status"], "open")
@@ -335,7 +394,7 @@ class RecordsTest(unittest.TestCase):
         # because this run's reread is used. Reading r1 never changes.
         review = self.prepare("--run", self.run, "--role", "academic_review")
         refreshed = deepcopy(first)
-        refreshed["base"] = review["base"]
+        refreshed.update(base=review["base"], seen=[review["view"]])
         refreshed["notes"][0]["target"] = {"block": "b01"}
         refreshed["notes"][0]["supersedes"] = "nt1"
         refreshed["transcription_doubts"][0]["target"].pop("node")
