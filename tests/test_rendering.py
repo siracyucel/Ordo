@@ -105,6 +105,107 @@ class RenderingTest(unittest.TestCase):
             with self.subTest(expected=expected):
                 self.assertEqual(rendering.math_tex(node), expected)
 
+    def test_proofreading_guards_block_and_review_together(self):
+        """Publish a reviewed note with its block until the underlying review changes."""
+        block = {"id": "b01", "type": "equation", "math": {"sym": "x"}}
+        note = {"kind": "suggestion", "target": {"block": "b01"}, "text": "Original review"}
+        question = {"id": "q1", "status": "open", "text": "Which value?"}
+        self.record([block], notes=[note], questions=[question])
+        proposal = self.root / "reviewed.json"
+        write_json(
+            proposal,
+            [
+                {
+                    "page": PAGE,
+                    "block": "b01",
+                    "before": "$$\nx\n$$",
+                    "after": "$$\nx=1\n$$",
+                    "review": {
+                        "before": ["> **AI önerisi:** Original review"],
+                        "after": ["> **AI önerisi:** Verified review"],
+                    },
+                    "resolved_questions": ["q1"],
+                },
+            ],
+        )
+
+        rendering.render(self.root, self.course, proofreading=proposal)
+        self.assertFalse(self.render()["open_questions"])
+        corrected = self.notes.read_text(encoding="utf-8")
+        self.assertIn("$$\nx=1\n$$", corrected)
+        self.assertIn("Verified review", corrected)
+        self.assertNotIn("Original review", corrected)
+
+        english = self.render("en")
+        self.assertFalse(english["warnings"])
+        self.assertFalse(english["open_questions"])
+        translated = self.notes.read_text(encoding="utf-8")
+        self.assertIn("$$\nx=1\n$$", translated)
+        self.assertIn("> **AI suggestion:** Verified review", translated)
+        self.render("tr")
+        self.assertEqual(self.notes.read_text(encoding="utf-8"), corrected)
+
+        self.record([block], notes=[{**note, "text": "New review"}], questions=[question])
+        with self.assertRaises(Error):
+            rendering.render(self.root, self.course, proofreading=proposal)
+        self.assertEqual(self.notes.read_text(encoding="utf-8"), corrected)
+        summary = self.render()
+        self.assertTrue(summary["warnings"])
+        self.assertTrue(summary["open_questions"])
+        revised = self.notes.read_text(encoding="utf-8")
+        self.assertIn("$$\nx\n$$", revised)
+        self.assertIn("New review", revised)
+
+    def test_review_addition_and_removal_update_findings(self):
+        """Count only visible findings and preserve the language of quoted material."""
+        block = {"id": "b01", "type": "equation", "math": {"sym": "x"}}
+        note = {
+            "kind": "source_error",
+            "target": {"block": "b01", "quote": "x"},
+            "text": "Check x",
+            "status": "stale",
+        }
+        proposal = self.root / "review.json"
+        base = {"page": PAGE, "block": "b01", "before": "$$\nx\n$$", "after": "$$\nx\n$$"}
+        original = "> **AI check · Source error (previous reading)** · x: Check x"
+        added = "> **AI suggestion:** Keep AI suggestion in the text"
+
+        for notes, before, after in [([note], [original], []), ([], [], [added])]:
+            with self.subTest(after=after):
+                self.record([block], notes=notes, checks={"academic_review": "done"})
+                write_json(proposal, [{**base, "review": {"before": before, "after": after}}])
+                rendering.render(self.root, self.course, proofreading=proposal)
+                self.assertFalse(self.render()["warnings"])
+                output = self.notes.read_text(encoding="utf-8")
+                self.assertNotIn("Check x", output)
+                self.assertEqual("Tamamlandı (bulgu yok)" in output, not after)
+                self.assertEqual(
+                    "> **AI önerisi:** Keep AI suggestion in the text" in output, bool(after)
+                )
+
+    def test_invalid_review_does_not_replace_saved_corrections(self):
+        """Reject malformed review lists before changing saved corrections or Markdown."""
+        self.record([{"id": "b01", "type": "equation", "math": {"sym": "x"}}])
+        proposal = self.root / "review.json"
+        base = {"page": PAGE, "block": "b01", "before": "$$\nx\n$$", "after": "verified"}
+        write_json(proposal, [base])
+        rendering.render(self.root, self.course, proofreading=proposal)
+        saved = self.root / "output/.ordo/proofreading.json"
+        output = self.notes.read_bytes()
+
+        invalid = [None, [], {"before": []}, {"before": [], "after": [], "extra": []}]
+        for value in (None, "> text", [1], ["plain"], [">  "], ["> a\nb"], ["> a\rb"]):
+            for key in ("before", "after"):
+                invalid.append({"before": [], "after": [], key: value})
+
+        for review in invalid:
+            with self.subTest(review=review):
+                write_json(proposal, [{**base, "review": review}])
+                with self.assertRaisesRegex(Error, "invalid review correction"):
+                    rendering.render(self.root, self.course, proofreading=proposal)
+                self.assertEqual(read_json(saved), [base])
+                self.assertEqual(self.notes.read_bytes(), output)
+
     def test_documented_tables_and_source_states(self):
         fixture = json.loads(FIXTURE.read_text(encoding="utf-8"))
         blocks = fixture["tables"][1]

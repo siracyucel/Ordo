@@ -7,7 +7,7 @@ Ordo turns photographs of handwritten course notes, whiteboards, and PDF pages i
 - Marks the agent cannot read with confidence stay visible as open questions instead of being guessed.
 - A separate reviewer agent adds academic notes, such as a likely error in the source, without changing the transcription.
 
-**Status:** Early release (0.1). Transcription works end to end. Saving corrections made in chat and LaTeX document output are planned.
+**Status:** Early release (0.1). Transcription works end to end. Ordo can [save corrections for Markdown output](#proofreading). Editing the underlying page records through chat and exporting LaTeX documents are planned.
 
 ## Requirements
 
@@ -105,6 +105,37 @@ The agent runs these commands for you. Each takes `--course <folder>` and prints
 | `render` | Writes `output/notes.md`. |
 
 A course folder holds `course.json`, the page records in `pages/`, run data in `work/`, and the results in `output/`. The `.ordo/` directory contains locks and page images derived from PDFs. Do not edit these by hand. Proposal formats are described in the [proposal guide](docs/proposals.md).
+
+## Proofreading
+
+To correct a block and its academic notes together, save a UTF-8 JSON array in a separate file such as `corrections.json`. Use the page and block IDs from the page record. Copy the original block Markdown and its academic notes from the uncorrected output.
+
+```json
+[
+  {
+    "page": "pg_9c1e4a7b20",
+    "block": "b01",
+    "before": "$$\nx\n$$",
+    "after": "$$\nx=1\n$$",
+    "review": {
+      "before": ["> **AI suggestion:** Check the value of x."],
+      "after": ["> **AI suggestion:** The next line confirms x=1."]
+    },
+    "resolved_questions": ["q1"]
+  }
+]
+```
+
+```sh
+python ordo.py render --course courses/MAT201 --proofreading corrections.json
+```
+
+- Include each page and block pair once. A new entry replaces the entire saved correction for that pair. For a review-only edit, keep the block's `before` and `after` identical.
+- Omit `review` to leave academic notes untouched. If included, both lists must contain the complete set of visible academic notes in order. Each entry must be a single nonempty Markdown quote starting with `>` followed by a space. Use an empty `before` list to add notes where none exist or an empty `after` list to remove all notes.
+- Ordo adapts standard academic note labels to the selected UI language. The block Markdown, quoted material, note text and order must still match exactly. Ordo does not translate the content.
+- Optionally list question IDs in `resolved_questions` to hide those questions on the page while the correction applies.
+
+Ordo saves accepted corrections in `output/.ordo/proofreading.json` and reuses them on later renders. Page records stay unchanged. If the original block or a supplied review no longer matches, Ordo rejects a new submission before publishing. On a regular render it skips the entire outdated correction, reports a warning and shows the current source content and open questions.
 
 ## Previewing math
 

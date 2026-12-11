@@ -368,15 +368,39 @@ def _list_marker(marker):
     return "- " + _line_start(_markdown(marker)) + " ", 2
 
 
+def _review_label(lang, kind, stale):
+    """Build the label shared by original and corrected academic notes."""
+    labels = LABELS[lang]
+    return labels[kind] + (f" ({labels['stale']})" if stale else "")
+
+
+def _localized_review(quotes, lang):
+    """Translate only generated note prefixes, preserving quoted sources and prose."""
+    prefixes = {}
+    for kind in ("source_error", "suggestion"):
+        for stale in (False, True):
+            target = _review_label(lang, kind, stale)
+            for source in LABELS:
+                label = _review_label(source, kind, stale)
+                prefixes[f"> **{label}:** "] = f"> **{target}:** "
+                prefixes[f"> **{label}** · "] = f"> **{target}** · "
+
+    localized = []
+    for line in quotes:
+        for prefix, replacement in prefixes.items():
+            if line.startswith(prefix):
+                line = replacement + line.removeprefix(prefix)
+                break
+        localized.append(line)
+    return localized
+
+
 def _note(note, block, lang):
     """Render an academic note as a block quote that cites its target node or quote."""
     from .proposal import block_math_nodes
 
-    labels = LABELS[lang]
-    label = labels[note["kind"]]
     stale = note.get("status") == "stale"
-    if stale:
-        label += f" ({labels['stale']})"
+    label = _review_label(lang, note["kind"], stale)
     target = note["target"]
     if target.get("node"):
         # Find the node by ID, then by path; a stale note falls back to its saved TeX.
@@ -498,29 +522,46 @@ class _MarkdownRenderer:
         self.summary["processed_pages"].append(location)
 
         # Review status. "Done" becomes "Done (no findings)" when the review left nothing.
-        notes = [
-            note for note in record.get("notes", []) if note.get("status", "active") != "superseded"
-        ]
+        note_blocks = {}
+        for note in record.get("notes", []):
+            if note.get("status", "active") != "superseded":
+                note_blocks.setdefault(note["target"]["block"], []).append(note)
         blocks = record.get("blocks", [])
         rendered_blocks = {}
+        rendered_notes = {}
         resolved_questions = set()
         for block in blocks:
             block_id = block["id"]
             rendered = self.block(block, source, location)
+            block_notes = [_note(note, block, self.lang) for note in note_blocks.get(block_id, [])]
             correction_key = page_id, block_id
             correction = self.proofreading.get(correction_key)
-            if correction and rendered == correction["before"] and reason is None:
+            review_correction = correction.get("review") if correction else None
+            if (
+                correction
+                and rendered == correction["before"]
+                and reason is None
+                and (
+                    review_correction is None
+                    or block_notes == _localized_review(review_correction["before"], self.lang)
+                )
+            ):
                 rendered = correction["after"]
+                if review_correction is not None:
+                    block_notes = _localized_review(review_correction["after"], self.lang)
                 resolved_questions.update(correction.get("resolved_questions", []))
                 self.applied_proofreading.add(correction_key)
             rendered_blocks[block_id] = rendered
+            rendered_notes[block_id] = block_notes
 
         questions = [
             question
             for question in record.get("questions", [])
             if question.get("status") == "open" and question.get("id") not in resolved_questions
         ]
-        findings = notes or any(question.get("by") == "academic_review" for question in questions)
+        findings = any(rendered_notes.values()) or any(
+            question.get("by") == "academic_review" for question in questions
+        )
         review = record.get("checks", {}).get("academic_review", "pending")
         if review == "done" and not findings:
             review = "no_findings"
@@ -552,16 +593,12 @@ class _MarkdownRenderer:
 
         # Blocks, each followed by its notes and questions. Consecutive list items form one
         # Markdown list; list_widths holds the marker width of each open nesting level.
-        note_blocks = {}
-        for note in notes:
-            note_blocks.setdefault(note["target"]["block"], []).append(note)
         list_widths = []
         previous_list = False
         previous_details = False
         for block in blocks:
             block_id = block["id"]
-            block_notes = [_note(note, block, self.lang) for note in note_blocks.get(block_id, [])]
-            details = block_notes + question_blocks.get(block_id, [])
+            details = rendered_notes[block_id] + question_blocks.get(block_id, [])
             rendered = rendered_blocks[block_id]
             if block["type"] == "list_item" and block.get("placement") != "margin":
                 level = block.get("level", 1)
@@ -768,7 +805,7 @@ def _load_proofreading(path):
         keys = {"page", "block", "before", "after"}
         if (
             not isinstance(entry, dict)
-            or not keys <= entry.keys() <= keys | {"resolved_questions"}
+            or not keys <= entry.keys() <= keys | {"resolved_questions", "review"}
             or any(not isinstance(entry[key], str) for key in keys)
             or any(not entry[key].strip() for key in keys - {"after"})
         ):
@@ -778,6 +815,24 @@ def _load_proofreading(path):
             not isinstance(question, str) or not question for question in questions
         ):
             raise Error(location, "Geçersiz soru kimliği / invalid question ID")
+        if "review" in entry:
+            review = entry["review"]
+            if (
+                not isinstance(review, dict)
+                or review.keys() != {"before", "after"}
+                or any(
+                    not isinstance(quotes, list)
+                    or any(
+                        not isinstance(quote, str)
+                        or not quote.startswith("> ")
+                        or not quote[2:].strip()
+                        or LINE_BREAK.search(quote)
+                        for quote in quotes
+                    )
+                    for quotes in review.values()
+                )
+            ):
+                raise Error(location, "Geçersiz inceleme değişikliği / invalid review correction")
         target = entry["page"], entry["block"]
         if target in corrections:
             raise Error(location, "Yinelenen hedef / duplicate target")
@@ -806,7 +861,9 @@ def render(course_root, course, ui_lang=None, *, proofreading=None):
     rejected = unapplied & requested.keys()
     if rejected:
         identifiers = ", ".join(f"{page}/{block}" for page, block in sorted(rejected))
-        raise Error("proofreading", f"Düzeltme tabanı değişti / correction base changed: {identifiers}")
+        raise Error(
+            "proofreading", f"Düzeltme tabanı değişti / correction base changed: {identifiers}"
+        )
     for page, block in sorted(unapplied):
         summary["warnings"].append(
             f"Düzeltme tabanı değişti / correction base changed: {page}/{block}"
