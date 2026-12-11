@@ -137,6 +137,8 @@ class WorkflowTest(unittest.TestCase):
         prepared = self.cli("prepare", "--pages", page)
         run = prepared["run_id"]
         task = json.loads((self.course / prepared["tasks"][0]).read_text(encoding="utf-8-sig"))
+        self.assertIn('label:"3"', task["instructions"])
+        self.assertIn("vector.body", task["instructions"])
         args = ["--run", run, "--page", page, "--task", task["task_id"]]
         crop = self.cli(
             "crop", *args, "--view", task["view"], "--box", "190,205,45,40", "--line-height", "52"
@@ -181,7 +183,8 @@ class WorkflowTest(unittest.TestCase):
 
     def test_mixed_run_evidence_membership_and_review_neighbors(self):
         with Image.new("RGB", (96, 70), "white") as image:
-            image.save(self.inputs / "sayfa1.png")
+            image.save(self.inputs / "sayfa1.pdf", resolution=72)
+            image.putpixel((20, 20), (0, 0, 0))
             image.save(self.inputs / "sayfa2.pdf", resolution=72)
             image.putpixel((0, 0), (0, 0, 0))
             image.save(self.inputs / "sayfa3.png")
@@ -227,7 +230,10 @@ class WorkflowTest(unittest.TestCase):
                 self.assertEqual(misplaced["errors"][0]["path"], "view")
 
         # Commit both runs; the review of the middle page sees its neighbors' edge blocks.
-        self.submit(earlier, self.paragraphs(earlier, "Önceki ilk", "Önceki son"))
+        self.submit(
+            earlier,
+            self.paragraphs(earlier, "Önceki ilk", "Koşul", "Çözüm adımı", "Önceki son"),
+        )
         self.cli("commit", "--run", earlier["run_id"])
         self.submit(tail, self.paragraphs(tail, "Sonraki ilk", "Sonraki son"))
         self.submit(middle, reading)
@@ -241,8 +247,24 @@ class WorkflowTest(unittest.TestCase):
         context = review["context"]
         self.assertEqual(context["label"], "MAT201")
         self.assertEqual(context["description"], "Ders bağlamı")
-        self.assertEqual(context["previous"]["parts"][0]["v"], "Önceki son")
-        self.assertEqual(context["next"]["parts"][0]["v"], "Sonraki ilk")
+        course = self.read_json("course.json")
+        previous, following = context["previous"], context["next"]
+        for neighbor, page in ((previous, first), (following, last)):
+            with self.subTest(page=page):
+                self.assertEqual(neighbor["page_id"], page)
+                self.assertEqual(neighbor["source_id"], course["pages"][page]["sources"][0])
+                self.assertNotIn("path", neighbor)
+        self.assertEqual(previous["pdf_page"], 1)
+        self.assertNotIn("pdf_page", following)
+        self.assertEqual(
+            [block["parts"][0]["v"] for block in previous["blocks"]],
+            ["Koşul", "Çözüm adımı", "Önceki son"],
+        )
+        self.assertEqual(
+            [block["parts"][0]["v"] for block in following["blocks"]],
+            ["Sonraki ilk", "Sonraki son"],
+        )
+        self.assertIn("before reporting a missing assumption or step", review["instructions"])
         self.assertEqual(
             [item["page_id"] for item in self.cli("render")["processed_pages"]], [first, pdf, last]
         )
@@ -388,6 +410,7 @@ class WorkflowTest(unittest.TestCase):
         (cancelled,) = self.tasks(self.cli("prepare", *args))
         self.assertEqual([block["id"] for block in cancelled["blocks"]], ["b02"])
         self.assertEqual([line["id"] for line in cancelled["lines"]], ["l02"])
+        self.assertIn("algebraic inference", cancelled["instructions"].lower())
         self.assertNotIn("page", cancelled)
         closed = self.cli("commit", "--run", run)
         self.assertEqual(closed["skipped"][0]["task_id"], cancelled["task_id"])

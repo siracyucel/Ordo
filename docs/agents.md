@@ -25,13 +25,17 @@ Spawn the role agent by name. Do not override its model or effort when spawning.
 5. If validation fails, correct the field named in the error path and submit again. Field shapes are in [proposals.md](proposals.md), [proposal.py](../ordo_core/proposal.py), and [transcription.json](../tests/fixtures/transcription.json).
 6. Return `status` (`submitted`, `needs_rotation`, or `failed`), the accepted proposal path, the open question count, and a reason when the task failed.
 
+The math checks in reader and reread tasks come from recurring course examples. Use `label: "3"` for a number printed beside an equation and keep `f(3)` in the formula when the parentheses contain an argument. Keep both subscripts of a mixed derivative and check each fraction's scope. For a vector between two named points, check that the arrow covers both points. Read determinant cells and the inequalities in piecewise branches from the working image or a crop, preserving their order and signs. An expression derived from other lines cannot confirm an unreadable mark. See the [proposal guide](proposals.md) for the field shapes.
+
 ## Reviewer
 
-1. Read the task file. It holds the committed page record under `page`, the `base` to cite, course context, neighboring blocks, and existing crops.
+1. Read the task file. It holds the committed page record under `page`, the `base` to cite, course context, and existing crops. The `previous` and `next` context entries identify the neighboring page and source and carry up to three blocks nearest the page boundary. Their blocks are committed readings. An empty block list means there is no committed continuation to consult, and `null` means there is no neighboring page in that direction.
 2. Compare the record with the `view` image and existing crops. Open them by joining their paths with the course folder. You cannot request crops.
-3. Keep the transcription unchanged. Use `source_error` for a clearly read mathematical error and `suggestion` for a reasoned finding that depends on a condition or missing context. Add a note only for a reasoned finding; a page without findings gets no notes.
-4. Do not restate a reading already marked uncertain, comment on handwriting or style, or put block, node, or line IDs in note text. Put targets in `target`.
-5. Send a suspected misreading back in `transcription_doubts` with a reason instead of correcting it.
+3. Keep the transcription unchanged. Check the current record and the same example's continuation before citing an omitted condition or step. A calculation yielding `(4, −1)` or a differentiability condition may appear on the preceding page. Withhold the claim if the relevant continuation is unavailable.
+4. Use `source_error` for a clearly read mathematical error and `suggestion` for a reasoned finding. Put the smallest relevant target from the current page in `target`. For an unsupported expression, quote the shortest verified fragment that supports the finding in `target.quote`. Leave the notes empty on a page without findings.
+5. Send a suspected misreading back in `transcription_doubts` with a reason. Do not restate a reading already marked uncertain or comment on handwriting or style.
 6. Write the `ordo.proposal.review/0.1` file as in Reader step 4 and submit it with `submit --run … --task … --page … --role academic_review --file <path>`. Return `status` (`submitted` or `failed`), the proposal path, the open question count, and a reason when the task failed.
+
+Older review task files store a single block directly in each neighboring entry. Newly prepared tasks store the blocks in the entry's `blocks` list, with `page_id`, `source_id`, and `pdf_page` for PDF sources. Follow the instructions in the task you receive.
 
 Role agents do not edit repository files or run `ingest`, `rotate`, `prepare`, `commit`, or `render`.
