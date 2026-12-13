@@ -12,7 +12,14 @@ Ordo turns photographs of handwritten course notes, whiteboards, and PDF pages i
 ## Requirements
 
 - Python 3.11 or later.
+- Git 2.30 or later to clone this [SHA-256 repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/about-repositories#about-sha-256-repositories).
 - An agent harness that can view images and run commands: [Claude Code](#claude-code), [Codex](#codex), or [Antigravity](#antigravity). The repository ships agent definitions for all three.
+
+## Privacy
+
+The Ordo CLI processes files locally. Your coding agent may send page images, crops, transcriptions and excerpts from neighboring pages to its model provider. Before using sensitive material, check that you have permission to share it and review the provider's data handling settings.
+
+Keep courses and correction files under `courses/` at the repository root or outside the repository. Git ignores `courses/` and the agents' temporary files under `drafts/`. Both folders can still contain private material. Exclude them and `local/` when sharing a copy of your workspace.
 
 ## Quick start
 
@@ -24,7 +31,7 @@ Ordo turns photographs of handwritten course notes, whiteboards, and PDF pages i
    python -m venv .venv
    ```
 
-   Activate the environment with `.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` on macOS and Linux, then run:
+   If your system calls Python 3 `python3`, use `python3 -m venv .venv`. Activate the environment with `.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` on macOS and Linux, then run:
 
    ```sh
    python -m pip install -r requirements.txt
@@ -51,28 +58,30 @@ Ordo turns photographs of handwritten course notes, whiteboards, and PDF pages i
 
 ## Use with your harness
 
-The main agent follows [the workflow](docs/workflow.md). It gives each page to a reader agent and each transcribed page to a separate reviewer agent. These role agents use their own, lighter model settings, so they do not inherit the model and effort of your main session. [Role agents](docs/agents.md) describes them in detail.
+The main agent follows [the workflow](docs/workflow.md). It gives each page to a reader and each transcribed page to a separate reviewer. If subagents are unavailable, the main agent can read the pages and [record that review was unavailable](docs/agents.md#when-a-separate-reviewer-is-unavailable).
+
+If your harness opens a new shell, ask it to run Ordo with `.venv\Scripts\python.exe` on Windows or `.venv/bin/python` on macOS and Linux. Review the harness's file and command permissions before starting. Approval prompts depend on your version and settings.
 
 ### Claude Code
 
 1. Start Claude Code in the repository folder and accept the workspace trust prompt.
 2. Type `/ordo courses/linear-algebra`, or use the request from the quick start.
 
-Readers run on Sonnet at medium effort and reviewers on Opus at low effort. For a course folder outside the repository, add it with `/add-dir`. In the default permission mode, Claude Code asks before each Ordo command and file write; auto mode runs them without prompts.
+The roles request Sonnet at medium effort for readers and Opus at low effort for reviewers. For a course folder outside the repository, add it with `/add-dir`.
 
 ### Codex
 
 1. Open the repository folder in the Codex app, CLI, or IDE extension, and mark it as a trusted project. Codex skips the project's `.codex/` folder, and with it the role agents, until you do.
 2. Type `$ordo courses/linear-algebra`, or use the request from the quick start.
 
-Readers and reviewers run on GPT-6.2 Sol, at medium and high effort. Keep the course under `courses/`: in the default `workspace-write` sandbox, writing to a folder outside the repository can require approval.
+Both roles require access to GPT-6.2 Sol (`gpt-6.2-sol`). Check [model availability](https://learn.chatgpt.com/docs/models) for your plan and workspace. Readers use medium effort and reviewers use high effort. In the default `workspace-write` sandbox, writing outside the repository can require approval.
 
 ### Antigravity
 
 1. Open the repository folder as the workspace.
 2. Use the request from the quick start.
 
-Readers and reviewers use the `flash` model tier. With a Gemini 4 main model it runs Gemini 4 Hydrogen at High effort, in both regular and Orchestrator chats. Antigravity has no per-agent effort setting, and the Orchestrator's Executor Model setting does not apply to these agents.
+Readers and reviewers request the `flash` tier. The model behind that tier can vary with the Antigravity version and main model.
 
 ## Output
 
@@ -108,7 +117,7 @@ A course folder holds `course.json`, the page records in `pages/`, run data in `
 
 ## Proofreading
 
-To correct a block and its academic notes together, save a UTF-8 JSON array in a separate file such as `corrections.json`. Use the page and block IDs from the page record. Copy the original block Markdown and its academic notes from the uncorrected output.
+To correct a block and its academic notes together, save a UTF-8 JSON array in the course folder, for example `courses/linear-algebra/corrections.json`. Use the page and block IDs from the page record. Copy the original block Markdown and its academic notes from the uncorrected output.
 
 ```json
 [
@@ -127,7 +136,7 @@ To correct a block and its academic notes together, save a UTF-8 JSON array in a
 ```
 
 ```sh
-python ordo.py render --course courses/MAT201 --proofreading corrections.json
+python ordo.py render --course courses/linear-algebra --proofreading courses/linear-algebra/corrections.json
 ```
 
 - Include each page and block pair once. A new entry replaces the entire saved correction for that pair. For a review-only edit, keep the block's `before` and `after` identical.
@@ -162,4 +171,4 @@ The real-source acceptance test runs only when the `ORDO_ACCEPTANCE_DIR` environ
 
 ## License
 
-The code and documentation are licensed under [Apache-2.0](LICENSE). Course inputs and the images derived from them belong to their respective rights holders.
+The code and documentation are licensed under [Apache-2.0](LICENSE). This license does not grant rights to course materials, including content reproduced in transcriptions, images or other output files.
