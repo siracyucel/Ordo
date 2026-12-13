@@ -2,8 +2,10 @@ __pycache__/
 *.py[cod]
 .venv/
 
-# Course inputs and outputs
+# Private courses, local research and corrections from older examples
 /courses/
+/local/
+/corrections.json
 
 # Proposal drafts written by role agents
 /drafts/*
