@@ -19,7 +19,7 @@ Ordo turns photographs of handwritten course notes, whiteboards, and PDF pages i
 
 ## Privacy
 
-The Ordo CLI processes files locally. Your coding agent may send page images, crops, transcriptions and excerpts from neighboring pages to its model provider. Before using sensitive material, check that you have permission to share it and review the provider's data handling settings.
+The Ordo CLI processes files locally and does not send course materials to an Ordo-operated service. Your coding agent may send page images, crops, transcriptions and excerpts from neighboring pages to its model provider. Before processing copyrighted or sensitive material, check that you have permission to process it and share it with the provider, and review the provider's data handling settings.
 
 Keep courses and correction files under `courses/` at the repository root or outside the repository. Git ignores `courses/` and the agents' temporary files under `drafts/`. Both folders can still contain private material. Exclude them and `local/` when sharing a copy of your workspace.
 
