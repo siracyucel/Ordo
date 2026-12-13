@@ -319,8 +319,9 @@ class SourceTests(unittest.TestCase):
         cy = round((385 - oy) * record["scale_y"])
         with Image.open(self.root / record["path"]) as image:
             strip = image.convert("L").crop((cx, cy - 20, cx + 1, cy + 20))
-            self.assertLess(min(strip.getdata()), 80)
-            self.assertGreater(max(strip.getdata()), 175)
+            low, high = strip.getextrema()
+            self.assertLess(low, 80)
+            self.assertGreater(high, 175)
         self.assertGreater(record["scale_y"], 2.7)
 
     def test_ink_appears_in_frame_and_source_region(self):
