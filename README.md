@@ -2,6 +2,8 @@
 
 Ordo turns photographs of handwritten course notes, whiteboards, and PDF pages into Markdown with LaTeX math. You run it inside an AI coding agent: the agent reads each page image, and the Ordo command-line tool prepares the images, checks every proposed transcription, and writes the result.
 
+**[Get started without typing terminal commands](#quick-start)** — Your AI agent can handle setup for you.
+
 - Each page keeps a link to its original photo or PDF page.
 - Math is written as LaTeX; the source language and notation are preserved.
 - Marks the agent cannot read with confidence stay visible as open questions instead of being guessed.
@@ -12,7 +14,7 @@ Ordo turns photographs of handwritten course notes, whiteboards, and PDF pages i
 ## Requirements
 
 - Python 3.11 or later.
-- Git 2.30 or later to clone this [SHA-256 repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/about-repositories#about-sha-256-repositories).
+- Git 2.30 or later only if you clone this [SHA-256 repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/about-repositories#about-sha-256-repositories).
 - An agent harness that can view images and run commands: [Claude Code](#claude-code), [Codex](#codex), or [Antigravity](#antigravity). The repository ships agent definitions for all three.
 
 ## Privacy
@@ -23,22 +25,20 @@ Keep courses and correction files under `courses/` at the repository root or out
 
 ## Quick start
 
-1. Clone the repository and install the dependencies in a virtual environment:
+### Let your AI agent set up Ordo
 
-   ```sh
-   git clone https://github.com/siracyucel/Ordo.git ordo
-   cd ordo
-   python -m venv .venv
-   ```
+Your agent can install Ordo's dependencies and check that the program runs. If you prefer to run the commands yourself, see [Manual setup](#manual-setup).
 
-   If your system calls Python 3 `python3`, use `python3 -m venv .venv`. Activate the environment with `.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` on macOS and Linux, then run:
+1. On [GitHub](https://github.com/siracyucel/Ordo), select **Code → Download ZIP** and unzip the file. If you already have the Ordo folder, skip this step.
+2. Open the folder containing `ordo.py` in [Claude Code](#claude-code), [Codex](#codex), or [Antigravity](#antigravity). Follow your agent's instructions for trusting the project, then paste this into the chat:
 
-   ```sh
-   python -m pip install -r requirements.txt
-   python ordo.py --help
-   ```
+   > Read the project instructions and check for Python 3.11 or later. If you can't find a compatible version, walk me through installing one on my operating system. Use that version to create or reuse the repository's `.venv`. In that environment, install the dependencies from `requirements.txt`, verify that they import successfully, and run `python ordo.py --help`. Ask before taking actions that require extra permissions. Tell me when setup is complete or explain what I need to do next.
 
-2. Create a course folder with an `input/` directory and copy the course's files into it. Ordo accepts JPEG, single-frame PNG or WebP, and PDF. The `courses/` directory is ignored by git:
+### Transcribe your first course
+
+`linear-algebra` is an example course name. If you choose another name, replace `linear-algebra` everywhere below, including in the message you paste into the chat.
+
+1. Inside the Ordo folder, create `courses/linear-algebra/input/` and copy your photos or PDFs into it. Ordo accepts JPEG, single-frame PNG or WebP, and PDF.
 
    ```text
    courses/
@@ -48,13 +48,32 @@ Keep courses and correction files under `courses/` at the repository root or out
            └── week2.pdf
    ```
 
-3. Open the repository folder in your harness, as described below, and ask:
+2. With the Ordo folder open in [your coding agent](#use-with-your-harness), paste this into the chat:
 
    > Follow the Ordo workflow in `docs/workflow.md` to transcribe the sources in `courses/linear-algebra`.
 
    Ordo's own page headings, status lines, and messages are in English by default. Add "with Turkish labels" to the request to get them in Turkish. The transcription always keeps the source language.
 
-4. Open `courses/linear-algebra/output/notes.md`.
+3. Open `courses/linear-algebra/output/notes.md`.
+
+### Manual setup
+
+Skip this section if your agent already set up Ordo. If you already downloaded Ordo, open its folder in a terminal and skip the first two commands.
+
+```sh
+git clone https://github.com/siracyucel/Ordo.git ordo
+cd ordo
+python -m venv .venv
+```
+
+If your system calls Python 3 `python3`, use `python3 -m venv .venv`. Activate the environment with `.\.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` on macOS and Linux, then run:
+
+```sh
+python -m pip install -r requirements.txt
+python ordo.py --help
+```
+
+Next, [transcribe your first course](#transcribe-your-first-course).
 
 ## Use with your harness
 
