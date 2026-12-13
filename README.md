@@ -36,6 +36,8 @@ Your agent can install Ordo's dependencies and check that the program runs. If y
 
 ### Transcribe your first course
 
+Before adding sensitive course materials, review [how Ordo and your agent handle your files](#privacy).
+
 `linear-algebra` is an example course name. If you choose another name, replace `linear-algebra` everywhere below, including in the message you paste into the chat.
 
 1. Inside the Ordo folder, create `courses/linear-algebra/input/` and copy your photos or PDFs into it. Ordo accepts JPEG, single-frame PNG or WebP, and PDF.
@@ -50,7 +52,7 @@ Your agent can install Ordo's dependencies and check that the program runs. If y
 
 2. With the Ordo folder open in [your coding agent](#use-with-your-harness), paste this into the chat:
 
-   > Follow the Ordo workflow in `docs/workflow.md` to transcribe the sources in `courses/linear-algebra`.
+   > Use the Python interpreter in Ordo's `.venv`. Follow the Ordo workflow in `docs/workflow.md` to transcribe the sources in `courses/linear-algebra`.
 
    Ordo's own page headings, status lines, and messages are in English by default. Add "with Turkish labels" to the request to get them in Turkish. The transcription always keeps the source language.
 
@@ -84,21 +86,21 @@ If your harness opens a new shell, ask it to run Ordo with `.venv\Scripts\python
 ### Claude Code
 
 1. Start Claude Code in the repository folder and accept the workspace trust prompt.
-2. Type `/ordo courses/linear-algebra`, or use the request from the quick start.
+2. After setup, type `/ordo courses/linear-algebra` or paste the [transcription request](#transcribe-your-first-course).
 
 The roles request Sonnet at medium effort for readers and Opus at low effort for reviewers. For a course folder outside the repository, add it with `/add-dir`.
 
 ### Codex
 
 1. Open the repository folder in the Codex app, CLI, or IDE extension, and mark it as a trusted project. Codex skips the project's `.codex/` folder, and with it the role agents, until you do.
-2. Type `$ordo courses/linear-algebra`, or use the request from the quick start.
+2. After setup, type `$ordo courses/linear-algebra` or paste the [transcription request](#transcribe-your-first-course).
 
 Both roles require access to GPT-6.2 Sol (`gpt-6.2-sol`). Check [model availability](https://learn.chatgpt.com/docs/models) for your plan and workspace. Readers use medium effort and reviewers use high effort. In the default `workspace-write` sandbox, writing outside the repository can require approval.
 
 ### Antigravity
 
 1. Open the repository folder as the workspace.
-2. Use the request from the quick start.
+2. After setup, paste the [transcription request](#transcribe-your-first-course).
 
 Readers and reviewers request the `flash` tier. The model behind that tier can vary with the Antigravity version and main model.
 
